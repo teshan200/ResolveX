@@ -70,6 +70,21 @@ Sign-in, Google login and tokens are handled by Asgardeo (organization `org641gf
 
 Settings are in `application.yml` and can be overridden in `.env`: `ASGARDEO_ORG`, `ASGARDEO_SPA_CLIENT_ID`, and the machine-to-machine `ASGARDEO_M2M_CLIENT_ID` / `ASGARDEO_M2M_CLIENT_SECRET` (secret, only in `.env`). CORS allows the front ends on `http://localhost:5173` and `http://localhost:5174` (`resolvex.cors.allowed-origins`).
 
+## Tenant registration
+
+`POST /api/v1/tenants/register` is public (no token). Body: `companyName`, `adminName`, `phone`, `email`, `password`, `acceptTerms` (must be `true`). Every rule is checked on the server; the front end only shows the messages it gets back.
+
+| Result | When |
+|---|---|
+| 201 `{ tenantId, email }` | The tenant (status `PENDING`) and its first admin (`TENANT_ADMIN`) were created |
+| 400 `errors` per field | A field is invalid, or Asgardeo refused the password (`errors.password`) |
+| 409 `errors.email` | The email is already registered (here or in Asgardeo) |
+| 503 | Asgardeo could not be reached or is misconfigured. Nothing is saved |
+
+How it works: the user is created in Asgardeo first (SCIM API, authenticated as the machine application, with the token cached), then the tenant and the local user record are saved in one database transaction. If that save fails, the Asgardeo user is deleted again, so no half-finished registration is left behind. A new tenant stays `PENDING` until it is activated; email verification and activation come in a later step. The password goes only to Asgardeo and is never stored or logged here.
+
+The machine application "ResolveX Backend" needs these scopes on the **SCIM2 Users API (`/scim2/Users`)**: `internal_user_mgt_create` and `internal_user_mgt_delete` (the delete scope is only used to undo a failed registration). Its client id and secret go in `.env` as `ASGARDEO_M2M_CLIENT_ID` and `ASGARDEO_M2M_CLIENT_SECRET`.
+
 ## Conventions
 
 - **API:** `/api/v1/...`, JSON.
