@@ -54,7 +54,8 @@ Stop the database with `docker compose stop`. `docker compose down -v` also dele
 - Each service runs its own Flyway migrations inside its own schema. Never edit a migration that has already run; add a new `V<n>__description.sql`.
 - No queries or foreign keys across schemas. A service stores another service's id as a plain value and asks that service for details.
 - Every tenant-owned table has a `tenant_id` column.
-- The local passwords in `docker-compose.yml` and `application.yml` are for development only. Real secrets come from environment variables and never go into Git.
+- The local passwords in `docker-compose.yml` and `application.yml` are for development only.
+- Settings and secrets can be overridden with a `.env` file. Copy `backend/.env.example` (database container) and `backend/tenant-service/.env.example` (service) to `.env` next to it and edit. `.env` files are git-ignored; only the `.env.example` files are committed. Real secrets such as Asgardeo client secrets go only in `.env` or the environment, never in Git. The service user's password is created in `db/init/01-schemas.sql`, so change it there as well if you change `DB_PASSWORD`.
 
 ## Conventions
 

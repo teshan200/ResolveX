@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: tenant-service
+  config:
+    import: optional:file:.env[.properties]
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/resolvex?currentSchema=tenant}
     username: ${DB_USER:tenant_svc}
