@@ -87,6 +87,21 @@ Found with a live call: Asgardeo refuses a plain user name ("User store is read 
 
 The machine application "ResolveX Backend" needs these scopes on the **SCIM2 Users API (`/scim2/Users`)**: `internal_user_mgt_create` and `internal_user_mgt_delete` (the delete scope is only used to undo a failed registration). Its client id and secret go in `.env` as `ASGARDEO_M2M_CLIENT_ID` and `ASGARDEO_M2M_CLIENT_SECRET`.
 
+## Email verification
+
+After registration the new admin gets an email with a link, and using it activates the tenant (`PENDING` to `ACTIVE`). The link is `<FRONTEND_BASE_URL>/verify-email/confirm?token=<token>`; the web app needs a page at that path that calls the endpoint below with the token from the address bar.
+
+| Endpoint (public) | Result |
+|---|---|
+| `POST /api/v1/tenants/verify-email` `{ token }` | 200 `{ tenantId, email, status }`. 400 with `errors.token` if the link is unknown, expired or replaced. Using the same link twice is harmless (same 200) |
+| `POST /api/v1/tenants/resend-verification` `{ email }` | Always 202, whether or not an email was sent, so it cannot be used to find out who is registered. A new link is sent only for a `PENDING` tenant and only after the cooldown (45 seconds, matching the Resend button) |
+
+Details: the token is 256 random bits, only its SHA-256 hash is stored, a link works for 24 hours, and a resend invalidates the earlier link. A suspended tenant is not reactivated by a link. If the email cannot be sent, registration still succeeds and the user can press Resend.
+
+**Mail modes** (`MAIL_MODE`):
+- `log` (default, development only): no email is sent; the link is written to the service log as `DEVELOPMENT MODE ... Verification link: ...`. Never use this in production, because the link activates the tenant.
+- `smtp`: sends a real email. Also set `MAIL_FROM` and the standard Spring settings through the environment or `.env`: `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, and (for most providers) `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true` and `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true`.
+
 ## Conventions
 
 - **API:** `/api/v1/...`, JSON.
