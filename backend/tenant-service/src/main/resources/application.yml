@@ -19,6 +19,15 @@ spring:
     default-schema: tenant
     create-schemas: false
 
+resolvex:
+  asgardeo:
+    issuer: https://api.asgardeo.io/t/${ASGARDEO_ORG:org641gf}/oauth2/token
+    jwks-uri: https://api.asgardeo.io/t/${ASGARDEO_ORG:org641gf}/oauth2/jwks
+    audiences:
+      - ${ASGARDEO_SPA_CLIENT_ID:fj7BWNnOZdyxilWlSF16rxAdfQca}
+  cors:
+    allowed-origins: http://localhost:5173,http://localhost:5174
+
 management:
   endpoints:
     web:
