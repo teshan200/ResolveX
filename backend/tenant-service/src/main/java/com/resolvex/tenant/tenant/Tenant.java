@@ -66,4 +66,11 @@ public class Tenant {
 		return this.termsAcceptedAt;
 	}
 
+	/** Activates a tenant that was waiting for verification. A suspended tenant stays suspended. */
+	public void activateIfPending() {
+		if (this.status == TenantStatus.PENDING) {
+			this.status = TenantStatus.ACTIVE;
+		}
+	}
+
 }

@@ -47,6 +47,9 @@ public class TenantUser {
 
 	private String phone;
 
+	@Column(name = "email_verified_at")
+	private Instant emailVerifiedAt;
+
 	protected TenantUser() {
 	}
 
@@ -90,6 +93,17 @@ public class TenantUser {
 
 	public String getPhone() {
 		return this.phone;
+	}
+
+	public Instant getEmailVerifiedAt() {
+		return this.emailVerifiedAt;
+	}
+
+	/** Records the first time the email was confirmed; later confirmations change nothing. */
+	public void markEmailVerified(Instant now) {
+		if (this.emailVerifiedAt == null) {
+			this.emailVerifiedAt = now;
+		}
 	}
 
 	public UserRole getRole() {
