@@ -26,6 +26,7 @@ import com.resolvex.tenant.user.TenantUser;
 import com.resolvex.tenant.user.TenantUserRepository;
 import com.resolvex.tenant.user.UserRole;
 import com.resolvex.tenant.user.UserStatus;
+import com.resolvex.tenant.verification.EmailVerificationService;
 
 /**
  * Registers a restaurant chain. The user is created in Asgardeo first; then the tenant and its
@@ -46,15 +47,18 @@ public class RegistrationService {
 
 	private final TenantUserRepository users;
 
+	private final EmailVerificationService emailVerification;
+
 	private final TransactionTemplate transaction;
 
 	private final Clock clock;
 
 	public RegistrationService(IdentityUserClient identity, TenantRepository tenants, TenantUserRepository users,
-			PlatformTransactionManager transactionManager, Clock clock) {
+			EmailVerificationService emailVerification, PlatformTransactionManager transactionManager, Clock clock) {
 		this.identity = identity;
 		this.tenants = tenants;
 		this.users = users;
+		this.emailVerification = emailVerification;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
@@ -73,11 +77,12 @@ public class RegistrationService {
 		String identityUserId = createIdentityUser(email, request.password(), adminName, phone, tenantId);
 
 		Instant now = this.clock.instant();
+		TenantUser admin = new TenantUser(UUID.randomUUID(), identityUserId, tenantId, email, adminName, phone,
+				UserRole.TENANT_ADMIN, UserStatus.ACTIVE, now);
 		try {
 			this.transaction.executeWithoutResult((status) -> {
 				this.tenants.saveAndFlush(new Tenant(tenantId, companyName, TenantStatus.PENDING, now, now));
-				this.users.saveAndFlush(new TenantUser(UUID.randomUUID(), identityUserId, tenantId, email, adminName,
-						phone, UserRole.TENANT_ADMIN, UserStatus.ACTIVE, now));
+				this.users.saveAndFlush(admin);
 			});
 		}
 		catch (DataIntegrityViolationException ex) {
@@ -89,6 +94,8 @@ public class RegistrationService {
 			undoIdentityUser(identityUserId);
 			throw ex;
 		}
+		// The account exists now; a failure to send the email must not undo it (the user can resend).
+		this.emailVerification.sendLink(admin);
 		return new RegisterTenantResponse(tenantId, email);
 	}
 
