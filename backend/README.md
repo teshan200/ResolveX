@@ -57,6 +57,19 @@ Stop the database with `docker compose stop`. `docker compose down -v` also dele
 - The local passwords in `docker-compose.yml` and `application.yml` are for development only.
 - Settings and secrets can be overridden with a `.env` file. Copy `backend/.env.example` (database container) and `backend/tenant-service/.env.example` (service) to `.env` next to it and edit. `.env` files are git-ignored; only the `.env.example` files are committed. Real secrets such as Asgardeo client secrets go only in `.env` or the environment, never in Git. The service user's password is created in `db/init/01-schemas.sql`, so change it there as well if you change `DB_PASSWORD`.
 
+## Authentication (Asgardeo)
+
+Sign-in, Google login and tokens are handled by Asgardeo (organization `org641gf`, front-end application "Resolve X"). The service is an OAuth2 resource server:
+
+- Every request except `/actuator/health` and `/actuator/info` needs `Authorization: Bearer <access token>`.
+- The token is a JWT. Its signature is checked with Asgardeo's published keys, and its issuer, expiry and audience (the front-end application's client id) must be valid. Otherwise the answer is 401 in the shared error shape.
+- **The tenant and role are never taken from the token or the request.** The token only proves who the person is (its `sub`). The service looks that user up in `tenant_users` and reads the tenant and role from our own database. Asgardeo's attribute settings (read-only and so on) only affect its screens, so a `tenant_id` claim is ignored on purpose.
+- A user with no record yet (for example someone who just signed in with Google) is signed in but not registered, and has no roles. A disabled user, or a user of a pending or suspended tenant, also has no roles.
+
+`GET /api/v1/me` returns the caller: `subject`, `email`, `name`, `registered`, `enabled`, `role` and `tenant` (`id`, `name`, `status`, or `null` when not registered).
+
+Settings are in `application.yml` and can be overridden in `.env`: `ASGARDEO_ORG`, `ASGARDEO_SPA_CLIENT_ID`, and the machine-to-machine `ASGARDEO_M2M_CLIENT_ID` / `ASGARDEO_M2M_CLIENT_SECRET` (secret, only in `.env`). CORS allows the front ends on `http://localhost:5173` and `http://localhost:5174` (`resolvex.cors.allowed-origins`).
+
 ## Conventions
 
 - **API:** `/api/v1/...`, JSON.
