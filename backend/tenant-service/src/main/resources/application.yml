@@ -1,0 +1,24 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: tenant-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/resolvex?currentSchema=tenant}
+    username: ${DB_USER:tenant_svc}
+    password: ${DB_PASSWORD:tenant_dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    schemas: tenant
+    default-schema: tenant
+    create-schemas: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
