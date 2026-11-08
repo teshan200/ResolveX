@@ -25,6 +25,13 @@ resolvex:
     jwks-uri: https://api.asgardeo.io/t/${ASGARDEO_ORG:org641gf}/oauth2/jwks
     audiences:
       - ${ASGARDEO_SPA_CLIENT_ID:fj7BWNnOZdyxilWlSF16rxAdfQca}
+    api:
+      base-url: https://api.asgardeo.io/t/${ASGARDEO_ORG:org641gf}
+      client-id: ${ASGARDEO_M2M_CLIENT_ID:}
+      client-secret: ${ASGARDEO_M2M_CLIENT_SECRET:}
+      scopes:
+        - internal_user_mgt_create
+        - internal_user_mgt_delete
   cors:
     allowed-origins: http://localhost:5173,http://localhost:5174
 
