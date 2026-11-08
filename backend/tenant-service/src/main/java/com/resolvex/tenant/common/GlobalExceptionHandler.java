@@ -30,6 +30,11 @@ public class GlobalExceptionHandler {
 		return ResponseEntity.badRequest().body(new ApiError(400, "Validation failed", errors));
 	}
 
+	@ExceptionHandler(ApiException.class)
+	public ResponseEntity<ApiError> handleApi(ApiException ex) {
+		return ResponseEntity.status(ex.status()).body(new ApiError(ex.status(), ex.getMessage(), ex.errors()));
+	}
+
 	@ExceptionHandler(HttpMessageNotReadableException.class)
 	public ResponseEntity<ApiError> handleUnreadableBody(HttpMessageNotReadableException ex) {
 		return ResponseEntity.badRequest().body(ApiError.of(400, "Malformed request body"));
