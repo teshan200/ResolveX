@@ -28,14 +28,22 @@ public class Tenant {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	@Column(name = "terms_accepted_at")
+	private Instant termsAcceptedAt;
+
 	protected Tenant() {
 	}
 
 	public Tenant(UUID id, String companyName, TenantStatus status, Instant createdAt) {
+		this(id, companyName, status, createdAt, null);
+	}
+
+	public Tenant(UUID id, String companyName, TenantStatus status, Instant createdAt, Instant termsAcceptedAt) {
 		this.id = id;
 		this.companyName = companyName;
 		this.status = status;
 		this.createdAt = createdAt;
+		this.termsAcceptedAt = termsAcceptedAt;
 	}
 
 	public UUID getId() {
@@ -52,6 +60,10 @@ public class Tenant {
 
 	public Instant getCreatedAt() {
 		return this.createdAt;
+	}
+
+	public Instant getTermsAcceptedAt() {
+		return this.termsAcceptedAt;
 	}
 
 }

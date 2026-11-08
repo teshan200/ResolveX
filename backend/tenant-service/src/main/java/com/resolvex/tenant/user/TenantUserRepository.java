@@ -9,4 +9,6 @@ public interface TenantUserRepository extends JpaRepository<TenantUser, UUID> {
 
 	Optional<TenantUser> findByAsgardeoSub(String asgardeoSub);
 
+	boolean existsByEmailIgnoreCase(String email);
+
 }

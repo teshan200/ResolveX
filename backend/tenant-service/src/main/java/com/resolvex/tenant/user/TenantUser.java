@@ -45,16 +45,24 @@ public class TenantUser {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	private String phone;
+
 	protected TenantUser() {
 	}
 
 	public TenantUser(UUID id, String asgardeoSub, UUID tenantId, String email, String fullName, UserRole role,
 			UserStatus status, Instant createdAt) {
+		this(id, asgardeoSub, tenantId, email, fullName, null, role, status, createdAt);
+	}
+
+	public TenantUser(UUID id, String asgardeoSub, UUID tenantId, String email, String fullName, String phone,
+			UserRole role, UserStatus status, Instant createdAt) {
 		this.id = id;
 		this.asgardeoSub = asgardeoSub;
 		this.tenantId = tenantId;
 		this.email = email;
 		this.fullName = fullName;
+		this.phone = phone;
 		this.role = role;
 		this.status = status;
 		this.createdAt = createdAt;
@@ -78,6 +86,10 @@ public class TenantUser {
 
 	public String getFullName() {
 		return this.fullName;
+	}
+
+	public String getPhone() {
+		return this.phone;
 	}
 
 	public UserRole getRole() {
