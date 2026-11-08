@@ -33,10 +33,13 @@ class AsgardeoUserClient implements IdentityUserClient {
 
 	private final AsgardeoTokenProvider tokens;
 
+	private final String userStoreDomain;
+
 	AsgardeoUserClient(AsgardeoApiProperties properties, RestClient.Builder restClientBuilder,
 			AsgardeoTokenProvider tokens) {
 		this.restClient = restClientBuilder.baseUrl(properties.baseUrl()).build();
 		this.tokens = tokens;
+		this.userStoreDomain = properties.userStoreDomain();
 	}
 
 	@Override
@@ -46,7 +49,7 @@ class AsgardeoUserClient implements IdentityUserClient {
 				.uri("/scim2/Users")
 				.headers((headers) -> headers.setBearerAuth(this.tokens.accessToken()))
 				.contentType(MediaType.APPLICATION_JSON)
-				.body(toScimUser(user))
+				.body(toScimUser(user, this.userStoreDomain))
 				.retrieve()
 				.body(JSON_OBJECT);
 			if (created == null || !(created.get("id") instanceof String id)) {
@@ -82,7 +85,7 @@ class AsgardeoUserClient implements IdentityUserClient {
 		}
 	}
 
-	private static Map<String, Object> toScimUser(NewIdentityUser user) {
+	private static Map<String, Object> toScimUser(NewIdentityUser user, String userStoreDomain) {
 		Map<String, Object> name = new LinkedHashMap<>();
 		name.put("givenName", user.givenName());
 		if (user.familyName() != null && !user.familyName().isBlank()) {
@@ -94,7 +97,8 @@ class AsgardeoUserClient implements IdentityUserClient {
 
 		Map<String, Object> body = new LinkedHashMap<>();
 		body.put("schemas", List.of(CORE_SCHEMA, CUSTOM_SCHEMA));
-		body.put("userName", user.email());
+		boolean hasDomain = userStoreDomain != null && !userStoreDomain.isBlank();
+		body.put("userName", hasDomain ? userStoreDomain + "/" + user.email() : user.email());
 		body.put("password", user.password());
 		body.put("name", name);
 		body.put("emails", List.of(email));

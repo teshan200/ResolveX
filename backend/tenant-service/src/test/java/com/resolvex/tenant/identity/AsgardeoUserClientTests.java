@@ -39,8 +39,8 @@ class AsgardeoUserClientTests {
 	private final MockRestServiceServer server = MockRestServiceServer.bindTo(this.builder).build();
 
 	private final AsgardeoUserClient client = new AsgardeoUserClient(
-			new AsgardeoApiProperties(BASE_URL, "id", "secret", List.of("internal_user_mgt_create")), this.builder,
-			this.tokens);
+			new AsgardeoApiProperties(BASE_URL, "id", "secret", List.of("internal_user_mgt_create"), "DEFAULT"),
+			this.builder, this.tokens);
 
 	AsgardeoUserClientTests() {
 		when(this.tokens.accessToken()).thenReturn("machine-token");
@@ -51,7 +51,7 @@ class AsgardeoUserClientTests {
 		this.server.expect(requestTo(BASE_URL + "/scim2/Users"))
 			.andExpect(method(HttpMethod.POST))
 			.andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer machine-token"))
-			.andExpect(jsonPath("$.userName").value("marcus@spicegarden.lk"))
+			.andExpect(jsonPath("$.userName").value("DEFAULT/marcus@spicegarden.lk"))
 			.andExpect(jsonPath("$.password").value("Str0ngPass"))
 			.andExpect(jsonPath("$.name.givenName").value("Marcus"))
 			.andExpect(jsonPath("$.name.familyName").value("Vance"))
@@ -67,6 +67,38 @@ class AsgardeoUserClientTests {
 
 		assertThat(id).isEqualTo("asgardeo-user-1");
 		this.server.verify();
+	}
+
+	@Test
+	void theUserNameCarriesTheUserStoreDomainBecauseAsgardeoRefusesAPlainOne() {
+		// Found with a real call: a plain user name is answered with "User store is read only".
+		this.server.expect(requestTo(BASE_URL + "/scim2/Users"))
+			.andExpect(jsonPath("$.userName").value("DEFAULT/plain@example.com"))
+			.andExpect(jsonPath("$.emails[0].value").value("plain@example.com"))
+			.andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
+				.body("{\"id\":\"asgardeo-user-3\"}"));
+
+		this.client.createUser(
+				new NewIdentityUser("plain@example.com", "Str0ngPass", "Plain", null, null, this.tenantId));
+
+		this.server.verify();
+	}
+
+	@Test
+	void aBlankUserStoreDomainLeavesTheUserNameAlone() {
+		RestClient.Builder otherBuilder = RestClient.builder();
+		MockRestServiceServer otherServer = MockRestServiceServer.bindTo(otherBuilder).build();
+		AsgardeoUserClient withoutDomain = new AsgardeoUserClient(
+				new AsgardeoApiProperties(BASE_URL, "id", "secret", List.of(), ""), otherBuilder, this.tokens);
+		otherServer.expect(requestTo(BASE_URL + "/scim2/Users"))
+			.andExpect(jsonPath("$.userName").value("plain@example.com"))
+			.andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
+				.body("{\"id\":\"asgardeo-user-4\"}"));
+
+		withoutDomain.createUser(
+				new NewIdentityUser("plain@example.com", "Str0ngPass", "Plain", null, null, this.tenantId));
+
+		otherServer.verify();
 	}
 
 	@Test

@@ -30,7 +30,7 @@ class AsgardeoTokenProviderTests {
 	private static final String BASE_URL = "https://asgardeo.test/t/org";
 
 	private final AsgardeoApiProperties properties = new AsgardeoApiProperties(BASE_URL, "client-id", "client-secret",
-			List.of("internal_user_mgt_create", "internal_user_mgt_delete"));
+			List.of("internal_user_mgt_create", "internal_user_mgt_delete"), "DEFAULT");
 
 	private final RestClient.Builder builder = RestClient.builder();
 
@@ -80,7 +80,7 @@ class AsgardeoTokenProviderTests {
 
 	@Test
 	void failsClearlyWhenTheCredentialsAreMissing() {
-		AsgardeoApiProperties missing = new AsgardeoApiProperties(BASE_URL, "", "", List.of());
+		AsgardeoApiProperties missing = new AsgardeoApiProperties(BASE_URL, "", "", List.of(), "DEFAULT");
 		AsgardeoTokenProvider unconfigured = new AsgardeoTokenProvider(missing, RestClient.builder(), this.clock);
 
 		assertThatThrownBy(unconfigured::accessToken).isInstanceOf(IdentityProviderUnavailableException.class)

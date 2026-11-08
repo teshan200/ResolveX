@@ -32,6 +32,7 @@ resolvex:
       scopes:
         - internal_user_mgt_create
         - internal_user_mgt_delete
+      user-store-domain: DEFAULT
   cors:
     allowed-origins: http://localhost:5173,http://localhost:5174
 

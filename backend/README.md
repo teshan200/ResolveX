@@ -83,6 +83,8 @@ Settings are in `application.yml` and can be overridden in `.env`: `ASGARDEO_ORG
 
 How it works: the user is created in Asgardeo first (SCIM API, authenticated as the machine application, with the token cached), then the tenant and the local user record are saved in one database transaction. If that save fails, the Asgardeo user is deleted again, so no half-finished registration is left behind. A new tenant stays `PENDING` until it is activated; email verification and activation come in a later step. The password goes only to Asgardeo and is never stored or logged here.
 
+Found with a live call: Asgardeo refuses a plain user name ("User store is read only") and only accepts one with the user store prefix, so the service sends `DEFAULT/<email>` (setting `resolvex.asgardeo.api.user-store-domain`).
+
 The machine application "ResolveX Backend" needs these scopes on the **SCIM2 Users API (`/scim2/Users`)**: `internal_user_mgt_create` and `internal_user_mgt_delete` (the delete scope is only used to undo a failed registration). Its client id and secret go in `.env` as `ASGARDEO_M2M_CLIENT_ID` and `ASGARDEO_M2M_CLIENT_SECRET`.
 
 ## Conventions
