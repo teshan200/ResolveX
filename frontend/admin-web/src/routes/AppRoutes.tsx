@@ -51,6 +51,7 @@ import { StaffWorkloadPage } from '../pages/StaffWorkloadPage'
 import { SubscriptionsPage } from '../pages/SubscriptionsPage'
 
 import { TenantDetailPage } from '../pages/TenantDetailPage'
+import { VerifyEmailConfirmPage } from '../pages/VerifyEmailConfirmPage'
 import { VerifyEmailPage } from '../pages/VerifyEmailPage'
 
 // Screens that have been built, keyed by full path. Anything else falls back to a placeholder.
@@ -99,6 +100,7 @@ export function AppRoutes() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/verify-email/confirm" element={<VerifyEmailConfirmPage />} />
       <Route path="/signup/google" element={<GoogleSignupPage />} />
       <Route path="/signin/google" element={<GoogleSigninPage />} />
       <Route path="/choose-plan" element={<ChoosePlanPage />} />
