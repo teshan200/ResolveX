@@ -22,6 +22,8 @@ export interface CaseDetail {
   table: string | null
   /** Complaint categories, shown as one tag. */
   categories: string[]
+  /** Short name of the problem for sentences such as "your food issue", in lower case. */
+  issueLabel: string
   /** Order reference, when the complaint relates to an order. */
   orderRef: string | null
   expected: {

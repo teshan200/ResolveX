@@ -6,14 +6,16 @@ interface ChoiceTileProps {
   icon: ReactNode
   selected: boolean
   onToggle: () => void
+  /** "checkbox" for multi-select questions, "radio" when only one tile can be chosen. */
+  role?: 'checkbox' | 'radio'
 }
 
-// Multi-select tile (role=checkbox) used for the "which area" question.
-export function ChoiceTile({ label, icon, selected, onToggle }: ChoiceTileProps) {
+// Large tap target for a choice, used for the "which area" and "fully resolved" questions.
+export function ChoiceTile({ label, icon, selected, onToggle, role = 'checkbox' }: ChoiceTileProps) {
   return (
     <button
       type="button"
-      role="checkbox"
+      role={role}
       aria-checked={selected}
       onClick={onToggle}
       className={cn(

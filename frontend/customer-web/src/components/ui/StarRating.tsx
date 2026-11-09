@@ -7,11 +7,28 @@ interface StarRatingProps {
   onChange: (value: number) => void
   /** Accessible name of the group. */
   label: string
+  /** Caption under the first star. */
+  lowLabel?: string
+  /** Caption under the last star. */
+  highLabel?: string
+  /**
+   * How the end caption is highlighted when its star is selected: "sentiment" colours it by
+   * mood (amber for the low end, green for the high end), "brand" uses the brand colour.
+   */
+  tone?: 'sentiment' | 'brand'
 }
 
-const words = ['', 'Very poor', 'Poor', 'Okay', 'Good', 'Excellent']
+export function StarRating({
+  value,
+  onChange,
+  label,
+  lowLabel = 'Very poor',
+  highLabel = 'Excellent',
+  tone = 'sentiment',
+}: StarRatingProps) {
+  const lowActive = tone === 'brand' ? 'text-content-brand' : 'text-warning-fg'
+  const highActive = tone === 'brand' ? 'text-content-brand' : 'text-success-fg'
 
-export function StarRating({ value, onChange, label }: StarRatingProps) {
   return (
     <div className="flex flex-col gap-2">
       <div role="radiogroup" aria-label={label} className="flex justify-between">
@@ -23,7 +40,7 @@ export function StarRating({ value, onChange, label }: StarRatingProps) {
               type="button"
               role="radio"
               aria-checked={value === star}
-              aria-label={`${star} ${star === 1 ? 'star' : 'stars'} - ${words[star]}`}
+              aria-label={`${star} ${star === 1 ? 'star' : 'stars'}`}
               onClick={() => onChange(star)}
               className="flex size-10 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus"
             >
@@ -39,18 +56,14 @@ export function StarRating({ value, onChange, label }: StarRatingProps) {
       </div>
       <div className="flex items-start justify-between text-xs/4">
         <span
-          className={cn(
-            value === 1 ? 'font-semibold text-warning-fg' : 'font-medium text-content-tertiary',
-          )}
+          className={cn(value === 1 ? `font-semibold ${lowActive}` : 'font-medium text-content-tertiary')}
         >
-          Very poor
+          {lowLabel}
         </span>
         <span
-          className={cn(
-            value === 5 ? 'font-semibold text-success-fg' : 'font-medium text-content-tertiary',
-          )}
+          className={cn(value === 5 ? `font-semibold ${highActive}` : 'font-medium text-content-tertiary')}
         >
-          Excellent
+          {highLabel}
         </span>
       </div>
     </div>

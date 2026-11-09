@@ -39,7 +39,7 @@ const pill = 'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-m
 
 interface StatusBadgeProps {
   status: TicketStatus
-  /** "md" is the taller badge with an icon used on the case detail screen. */
+  /** "md" is the case detail badge (24px); "sm" is the compact one (20px) used in chips. */
   size?: 'sm' | 'md'
   icon?: ReactNode
 }
@@ -50,7 +50,7 @@ export function StatusBadge({ status, size = 'sm', icon }: StatusBadgeProps) {
       className={cn(
         size === 'md'
           ? 'inline-flex h-6 items-center gap-1 rounded-full px-2 text-[13px]/[18px] font-medium [&>svg]:size-3.5'
-          : pill,
+          : 'inline-flex h-5 items-center gap-1 rounded-full px-2 text-xs/4 font-semibold [&>svg]:size-3',
         statusStyles[status],
       )}
     >

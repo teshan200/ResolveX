@@ -86,6 +86,7 @@ export function getCaseDetail(known: KnownCase): CaseDetail {
     branch,
     table,
     categories: isDemo ? ['Food quality', 'Temperature'] : (known.areas ?? []),
+    issueLabel: isDemo ? 'food' : (known.areas?.[0]?.toLowerCase() ?? 'feedback'),
     orderRef: isDemo ? 'ORD-8821' : null,
     expected: confirmedAt
       ? {
