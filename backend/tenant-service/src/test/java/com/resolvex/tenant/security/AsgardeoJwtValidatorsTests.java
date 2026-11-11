@@ -17,6 +17,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
+import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
@@ -42,7 +43,10 @@ class AsgardeoJwtValidatorsTests {
 		generator.initialize(2048);
 		trustedKey = generator.generateKeyPair();
 		otherKey = generator.generateKeyPair();
-		NimbusJwtDecoder nimbus = NimbusJwtDecoder.withPublicKey((RSAPublicKey) trustedKey.getPublic()).build();
+		// Same setting as SecurityConfig: Nimbus's own type check is off and our validator does it.
+		NimbusJwtDecoder nimbus = NimbusJwtDecoder.withPublicKey((RSAPublicKey) trustedKey.getPublic())
+			.validateType(false)
+			.build();
 		nimbus.setJwtValidator(AsgardeoJwtValidators
 				.create(new AsgardeoProperties(ISSUER, "https://issuer.test/oauth2/jwks", List.of(AUDIENCE))));
 		decoder = nimbus;
@@ -84,8 +88,36 @@ class AsgardeoJwtValidatorsTests {
 		assertThatThrownBy(() -> decoder.decode(token)).isInstanceOf(JwtException.class);
 	}
 
+	@Test
+	void acceptsTheAccessTokenTypeAsgardeoUses() throws Exception {
+		String token = token(trustedKey, ISSUER, AUDIENCE, Instant.now().plus(1, ChronoUnit.HOURS),
+				new JOSEObjectType("at+jwt"));
+
+		assertThat(decoder.decode(token).getSubject()).isEqualTo("user-1");
+	}
+
+	@Test
+	void acceptsATokenWithoutATypeHeader() throws Exception {
+		String token = token(trustedKey, ISSUER, AUDIENCE, Instant.now().plus(1, ChronoUnit.HOURS), null);
+
+		assertThat(decoder.decode(token).getSubject()).isEqualTo("user-1");
+	}
+
+	@Test
+	void rejectsAnUnexpectedTokenType() throws Exception {
+		String token = token(trustedKey, ISSUER, AUDIENCE, Instant.now().plus(1, ChronoUnit.HOURS),
+				new JOSEObjectType("logout+jwt"));
+
+		assertThatThrownBy(() -> decoder.decode(token)).isInstanceOf(JwtException.class);
+	}
+
 	private static String token(KeyPair signingKey, String issuer, String audience, Instant expiresAt)
 			throws Exception {
+		return token(signingKey, issuer, audience, expiresAt, JOSEObjectType.JWT);
+	}
+
+	private static String token(KeyPair signingKey, String issuer, String audience, Instant expiresAt,
+			JOSEObjectType type) throws Exception {
 		JWTClaimsSet claims = new JWTClaimsSet.Builder()
 			.subject("user-1")
 			.issuer(issuer)
@@ -93,7 +125,7 @@ class AsgardeoJwtValidatorsTests {
 			.issueTime(Date.from(Instant.now().minus(1, ChronoUnit.MINUTES)))
 			.expirationTime(Date.from(expiresAt))
 			.build();
-		SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
+		SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).type(type).build(), claims);
 		jwt.sign(new RSASSASigner(signingKey.getPrivate()));
 		return jwt.serialize();
 	}

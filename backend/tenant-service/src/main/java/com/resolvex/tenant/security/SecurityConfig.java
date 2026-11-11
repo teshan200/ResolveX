@@ -2,9 +2,6 @@ package com.resolvex.tenant.security;
 
 import java.util.List;
 
-import com.nimbusds.jose.JOSEObjectType;
-import com.nimbusds.jose.proc.DefaultJOSEObjectTypeVerifier;
-import com.nimbusds.jose.proc.SecurityContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -49,12 +46,9 @@ public class SecurityConfig {
 	/** Verifies signatures with Asgardeo's published keys; the keys are downloaded on first use. */
 	@Bean
 	JwtDecoder jwtDecoder(AsgardeoProperties properties) {
-		// Asgardeo access tokens have the header type "at+jwt" (RFC 9068); Spring only accepts "JWT" by default.
-		// Other header types stay rejected. The signature, issuer and audience are still checked as before.
-		NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(properties.jwksUri())
-			.jwtProcessorCustomizer(processor -> processor.setJWSTypeVerifier(
-					new DefaultJOSEObjectTypeVerifier<SecurityContext>(JOSEObjectType.JWT, new JOSEObjectType("at+jwt"), null)))
-			.build();
+		// Asgardeo access tokens have the header type "at+jwt" (RFC 9068), but Nimbus only accepts "JWT" by default.
+		// So its type check is switched off here, and AsgardeoJwtValidators checks the type itself.
+		NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(properties.jwksUri()).validateType(false).build();
 		decoder.setJwtValidator(AsgardeoJwtValidators.create(properties));
 		return decoder;
 	}
