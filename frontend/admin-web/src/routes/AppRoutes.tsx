@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { AppLayout } from '../layout/AppLayout'
 import { areas, navItems } from '../layout/navigation'
 import { AdminUsersPage } from '../pages/AdminUsersPage'
+import { RequireArea } from '../auth/RequireArea'
 import { AuthCallbackPage } from '../pages/AuthCallbackPage'
 import { AiReviewQueuePage } from '../pages/AiReviewQueuePage'
 import { AnalyticsPage } from '../pages/AnalyticsPage'
@@ -109,7 +110,13 @@ export function AppRoutes() {
       <Route path="/payment" element={<PaymentPage />} />
       <Route path="/onboarding-success" element={<OnboardingSuccessPage />} />
       {areas.map((area) => (
-        <Route key={area.basePath} path={area.basePath} element={<AppLayout area={area} />}>
+        <Route key={area.basePath} path={area.basePath}
+          element={
+            <RequireArea basePath={area.basePath}>
+              <AppLayout area={area} />
+            </RequireArea>
+          }
+        >
           <Route index element={<Navigate to={navItems(area)[0].path} replace />} />
           {navItems(area).map((item) => (
             <Route
