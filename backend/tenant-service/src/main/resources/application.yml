@@ -25,6 +25,8 @@ resolvex:
     jwks-uri: https://api.asgardeo.io/t/${ASGARDEO_ORG:org641gf}/oauth2/jwks
     audiences:
       - ${ASGARDEO_SPA_CLIENT_ID:fj7BWNnOZdyxilWlSF16rxAdfQca}
+      # "ResolveX Web": the app that signs users in from our own login page (app-native authentication).
+      - ${ASGARDEO_WEB_CLIENT_ID:86JnuJFzxkPySWc7CqgPBtiAp54a}
     api:
       base-url: https://api.asgardeo.io/t/${ASGARDEO_ORG:org641gf}
       client-id: ${ASGARDEO_M2M_CLIENT_ID:}
