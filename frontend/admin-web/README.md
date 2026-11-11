@@ -26,7 +26,7 @@ src/
 
 - Colours, fonts and radii come from the Figma design tokens in `src/index.css`.
 - The menu for each role is defined in `src/layout/navigation.ts`.
-- There is no authentication yet. `/login` continues to the Super Admin area, and any area can be opened by its URL.
+- Sign-in uses our own login page with Asgardeo behind it (`src/auth/`): the form sends the email and password to Asgardeo's app-native authentication API, Google uses a page redirect, and the access token is sent to the backend (`GET /me`), which says who the user is and which area they belong to. Each area (`/super-admin`, `/tenant`, `/branch`) opens only for its own role, and the backend checks every request again. While building screens you can skip the redirects by setting `VITE_DISABLE_ROUTE_GUARDS=true` in a local `.env` (dev server only). See `.env.example`.
 
 ## Screens and API endpoints
 

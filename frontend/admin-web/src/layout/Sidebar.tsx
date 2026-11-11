@@ -1,6 +1,6 @@
-import { useAsgardeo } from '@asgardeo/react'
 import { ChevronsUpDown, LogOut } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
+import { useAuth } from '../auth/useAuth'
 import { Avatar, IconButton, Logo } from '../components/ui'
 import { cn } from '../components/ui/cn'
 import type { NavArea, NavItem } from './navigation'
@@ -39,7 +39,7 @@ function NavRow({ item, basePath }: { item: NavItem; basePath: string }) {
 }
 
 export function Sidebar({ area }: { area: NavArea }) {
-  const { signOut } = useAsgardeo()
+  const { signOut } = useAuth()
   const { workspace, user } = area
 
   return (
@@ -91,7 +91,7 @@ export function Sidebar({ area }: { area: NavArea }) {
           <span className="truncate text-[13px] leading-4.5 font-medium">{user.name}</span>
           <span className="truncate text-xs leading-4 text-content-tertiary">{user.role}</span>
         </div>
-        <IconButton icon={LogOut} label="Log out" size="sm" onClick={() => void signOut()} />
+        <IconButton icon={LogOut} label="Log out" size="sm" onClick={signOut} />
       </div>
     </aside>
   )

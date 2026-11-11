@@ -1,6 +1,6 @@
-import { useAsgardeo } from '@asgardeo/react'
 import { Link } from 'react-router-dom'
 import { AuthLayout } from '../layout/AuthLayout'
+import { useAuth } from './useAuth'
 
 // A full-page message used while signing in and whenever an account cannot continue.
 export function AuthMessage({
@@ -14,7 +14,7 @@ export function AuthMessage({
   busy?: boolean
   actions?: boolean
 }) {
-  const { signOut } = useAsgardeo()
+  const { signOut } = useAuth()
 
   return (
     <AuthLayout>
