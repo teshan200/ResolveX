@@ -27,6 +27,28 @@ async function readBody(response: Response): Promise<unknown> {
   }
 }
 
+// Authenticated read: the backend validates the token and decides who the caller is.
+export async function getJson<T>(path: string, accessToken: string): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    })
+  } catch {
+    throw new ApiError(0, NETWORK_ERROR)
+  }
+
+  const data = await readBody(response)
+  if (response.ok) return data as T
+
+  const error = (data ?? {}) as { message?: string; errors?: Record<string, string> }
+  throw new ApiError(
+    response.status,
+    error.message ?? 'Something went wrong. Please try again.',
+    error.errors ?? {},
+  )
+}
+
 export async function postJson<T>(path: string, body: unknown): Promise<T> {
   let response: Response
   try {
