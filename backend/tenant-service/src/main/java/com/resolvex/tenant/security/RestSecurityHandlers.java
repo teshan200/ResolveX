@@ -3,6 +3,8 @@ package com.resolvex.tenant.security;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
@@ -18,9 +20,13 @@ import jakarta.servlet.http.HttpServletResponse;
 @Component
 public class RestSecurityHandlers implements AuthenticationEntryPoint, AccessDeniedHandler {
 
+	private static final Logger log = LoggerFactory.getLogger(RestSecurityHandlers.class);
+
 	@Override
 	public void commence(HttpServletRequest request, HttpServletResponse response,
 			AuthenticationException authException) throws IOException {
+		// The reason (for example a wrong audience or issuer) goes to the log only, never to the caller.
+		log.warn("Rejected {} {}: {}", request.getMethod(), request.getRequestURI(), authException.getMessage());
 		response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
 		write(response, 401, "Not signed in");
 	}
