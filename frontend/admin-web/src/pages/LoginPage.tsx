@@ -1,11 +1,24 @@
-import { Key, ShieldCheck } from 'lucide-react'
+import { useAsgardeo } from '@asgardeo/react'
+import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, GoogleButton } from '../components/ui'
-import { LoginForm } from '../features/auth/LoginForm'
 import { AuthLayout } from '../layout/AuthLayout'
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const { signIn, isLoading } = useAsgardeo()
+  const [error, setError] = useState<string | null>(null)
+
+  // Sign-in happens on Asgardeo's own page, so the password never passes through this app.
+  const handleSignIn = async () => {
+    setError(null)
+    try {
+      await signIn()
+    } catch {
+      setError('We could not start sign-in. Please try again.')
+    }
+  }
 
   return (
     <AuthLayout>
@@ -16,7 +29,16 @@ export function LoginPage() {
         </p>
       </div>
 
-      <LoginForm />
+      <Button size="lg" className="w-full" loading={isLoading} onClick={handleSignIn}>
+        Log in with Asgardeo
+        <ArrowRight size={20} />
+      </Button>
+
+      {error && (
+        <p className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-fg">
+          {error}
+        </p>
+      )}
 
       <div className="flex items-center gap-3 text-xs leading-4 font-medium text-content-tertiary">
         <span className="h-px flex-1 bg-line" />
@@ -25,11 +47,6 @@ export function LoginPage() {
       </div>
 
       <GoogleButton onClick={() => navigate('/signin/google')} />
-
-      <Button variant="outline" size="lg" className="w-full">
-        <Key size={20} />
-        Continue with SSO
-      </Button>
 
       <p className="flex justify-center gap-1 text-[13px] leading-4.5 text-content-secondary">
         New to ResolveX?
