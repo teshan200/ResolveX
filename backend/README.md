@@ -68,6 +68,27 @@ Sign-in, Google login and tokens are handled by Asgardeo (organization `org641gf
 
 `GET /api/v1/me` returns the caller: `subject`, `email`, `name`, `registered`, `enabled`, `role` and `tenant` (`id`, `name`, `status`, or `null` when not registered).
 
+### Asgardeo console setup (what must be set for sign-in to work)
+
+Three applications exist in the organization. Their settings matter; sign-in fails in specific ways if one is wrong.
+
+| Application | Type | Used for |
+|---|---|---|
+| **ResolveX Web** | Standard-Based, OpenID Connect | Our own login page (email and password through app-native authentication) and the Google redirect. The front end uses its client id. |
+| **Resolve X** | Single-Page Application | The earlier hosted sign-in page. Still accepted as an audience; no longer used by the front end. |
+| **ResolveX Backend** | Machine-to-machine | The service creates and deletes users with it (SCIM). Its secret is only in `.env`. |
+
+Settings on **ResolveX Web**:
+
+- **Protocol tab:** allowed grant type `Code`, public client with PKCE, authorized redirect URLs `http://localhost:5174/auth/callback` and `http://localhost:5174/login`, allowed origin `http://localhost:5174`.
+- **Protocol tab, Access Token, token type: JWT.** With `Opaque` (the default for this application type) the service answers 401 with `Malformed token`, because it can only verify signed JWTs.
+- **Advanced tab:** "Enable app-native authentication API" on. The Single-Page Application type does not offer this option.
+- **Sign-in Method tab:** Username & Password, and Google, in the flow.
+
+Tokens from this application have the header type `at+jwt`, which the validators accept on purpose (see `AsgardeoJwtValidators`). Users created by registration can sign in with their plain email address.
+
+**ResolveX Backend** needs the create and delete user scopes on the SCIM2 Users API. All calls to Asgardeo use HTTP/1.1 with timeouts (`IdentityConfig`), because on some networks HTTP/2 connections to Asgardeo are closed before an answer arrives ("EOF reached while reading").
+
 Settings are in `application.yml` and can be overridden in `.env`: `ASGARDEO_ORG`, `ASGARDEO_SPA_CLIENT_ID`, `ASGARDEO_WEB_CLIENT_ID` (a token is accepted when its audience is one of these two apps), and the machine-to-machine `ASGARDEO_M2M_CLIENT_ID` / `ASGARDEO_M2M_CLIENT_SECRET` (secret, only in `.env`). CORS allows the front ends on `http://localhost:5173` and `http://localhost:5174` (`resolvex.cors.allowed-origins`).
 
 ## Tenant registration
