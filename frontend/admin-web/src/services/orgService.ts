@@ -13,6 +13,7 @@ import {
   employees as seedEmployees,
   hierarchy as seedHierarchy,
 } from '../features/org/mocks'
+import { ApiError, ORG_API_URL, authedJson } from './api'
 import type { ActiveStatus, Branch, BranchDetail, Employee, ProfileComplaint, Hierarchy, HierarchyLevel } from '../features/org/types'
 
 // Mock implementation. Replace the bodies with real calls when the backend is ready.
@@ -88,7 +89,7 @@ const branchCounts = (list: Branch[]) => ({
 
 const seedBranchCounts = branchCounts(seedBranches)
 
-export async function listBranches(filter: BranchFilter = {}): Promise<BranchList> {
+async function mockListBranches(filter: BranchFilter = {}): Promise<BranchList> {
   await delay()
   const query = filter.search?.trim().toLowerCase() ?? ''
   const { page = 1, pageSize = 6, manager = 'any', status = 'All' } = filter
@@ -134,7 +135,7 @@ export interface BranchDetailResult {
   detail: BranchDetail
 }
 
-export async function getBranchDetail(id: string): Promise<BranchDetailResult> {
+async function mockGetBranchDetail(id: string): Promise<BranchDetailResult> {
   await delay()
   const branch = branchStore.find((b) => b.id === id)
   if (!branch) throw new OrgError('not-found', 'Branch not found')
@@ -146,7 +147,7 @@ export async function getBranchDetail(id: string): Promise<BranchDetailResult> {
   }
 }
 
-export async function getBranch(id: string): Promise<Branch> {
+async function mockGetBranch(id: string): Promise<Branch> {
   await delay()
   const branch = branchStore.find((b) => b.id === id)
   if (!branch) throw new OrgError('not-found', 'Branch not found')
@@ -154,7 +155,7 @@ export async function getBranch(id: string): Promise<Branch> {
 }
 
 /** A branch can be added without a manager. It shows as Unassigned until one is set in Employees. */
-export async function addBranch(
+async function mockAddBranch(
   input: Pick<Branch, 'name' | 'address' | 'phone' | 'email'> & { status?: ActiveStatus },
 ): Promise<Branch> {
   await delay()
@@ -164,7 +165,7 @@ export async function addBranch(
   return branch
 }
 
-export async function updateBranch(
+async function mockUpdateBranch(
   id: string,
   changes: Partial<Pick<Branch, 'name' | 'address' | 'phone' | 'email' | 'status'>>,
 ): Promise<Branch> {
@@ -175,12 +176,90 @@ export async function updateBranch(
   return structuredClone(branch)
 }
 
-export async function setBranchStatus(id: string, status: ActiveStatus): Promise<Branch> {
+async function mockSetBranchStatus(id: string, status: ActiveStatus): Promise<Branch> {
   await delay()
   const branch = branchStore.find((b) => b.id === id)
   if (!branch) throw new OrgError('not-found', 'Branch not found')
   branch.status = status
   return structuredClone(branch)
+}
+
+
+// ---- Real branches (org-service). Set VITE_ORG_MOCK=true in .env to use the sample data below instead. ----
+
+const useMock = import.meta.env.VITE_ORG_MOCK === 'true'
+
+const orgGet = <T,>(path: string) => authedJson<T>(ORG_API_URL, 'GET', path)
+
+/** "2026-03-14T10:00:00Z" becomes "14 Mar 2026", the way the screens show dates. */
+function shortDate(iso: string | null): string | null {
+  if (!iso) return null
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+type BranchFields = Pick<Branch, 'name' | 'address' | 'phone' | 'email'>
+
+export async function listBranches(filter: BranchFilter = {}): Promise<BranchList> {
+  if (useMock) return mockListBranches(filter)
+  const { search = '', manager = 'any', status = 'All', page = 1, pageSize = 6 } = filter
+  const query = new URLSearchParams({ search, manager, status, page: String(page), pageSize: String(pageSize) })
+  return orgGet<BranchList>(`/api/v1/branches?${query}`)
+}
+
+export async function getBranchDetail(id: string): Promise<BranchDetailResult> {
+  if (useMock) return mockGetBranchDetail(id)
+  try {
+    const result = await orgGet<{
+      branch: Branch
+      manager: EmployeeRow | null
+      detail: {
+        createdAt: string
+        managerSince: string | null
+        qrCodes: number
+        openComplaints: number
+        slaBreachRate: string | null
+      }
+    }>(`/api/v1/branches/${encodeURIComponent(id)}`)
+    const { detail } = result
+    return {
+      branch: result.branch,
+      manager: result.manager,
+      detail: {
+        createdAt: shortDate(detail.createdAt) ?? '',
+        managerSince: shortDate(detail.managerSince),
+        qrCodes: detail.qrCodes,
+        openComplaints: detail.openComplaints,
+        slaBreachRate: detail.slaBreachRate ?? '0%',
+      },
+    }
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) throw new OrgError('not-found', 'Branch not found')
+    throw error
+  }
+}
+
+export async function getBranch(id: string): Promise<Branch> {
+  if (useMock) return mockGetBranch(id)
+  return (await getBranchDetail(id)).branch
+}
+
+/** A branch can be added without a manager. It shows as Unassigned until one is set in Employees. */
+export async function addBranch(input: BranchFields & { status?: ActiveStatus }): Promise<Branch> {
+  if (useMock) return mockAddBranch(input)
+  return authedJson<Branch>(ORG_API_URL, 'POST', '/api/v1/branches', input)
+}
+
+export async function updateBranch(
+  id: string,
+  changes: Partial<BranchFields & { status: ActiveStatus }>,
+): Promise<Branch> {
+  if (useMock) return mockUpdateBranch(id, changes)
+  return authedJson<Branch>(ORG_API_URL, 'PATCH', `/api/v1/branches/${encodeURIComponent(id)}`, changes)
+}
+
+export async function setBranchStatus(id: string, status: ActiveStatus): Promise<Branch> {
+  if (useMock) return mockSetBranchStatus(id, status)
+  return updateBranch(id, { status })
 }
 
 // --------------------------------------------------------------- Employees
@@ -599,7 +678,7 @@ function seedEmployeesWithoutLevel(draft: Hierarchy) {
   return employeeStore.filter((e) => !placed.has(e.designation)).length
 }
 
-export async function getHierarchy(): Promise<Hierarchy> {
+async function mockGetHierarchy(): Promise<Hierarchy> {
   await delay()
   return structuredClone(hierarchyStore)
 }
@@ -665,10 +744,29 @@ function reserveTop(ordinary: HierarchyLevel[], unused: string[]): Hierarchy {
   }
 }
 
-export async function saveHierarchy(draft: Hierarchy): Promise<Hierarchy> {
+async function mockSaveHierarchy(draft: Hierarchy): Promise<Hierarchy> {
   await delay()
   const { valid } = validateHierarchy(draft)
   if (!valid) throw new OrgError('invalid-hierarchy', 'Invalid configurations can’t be saved')
   hierarchyStore = structuredClone(draft)
   return structuredClone(hierarchyStore)
+}
+
+// ---- Real hierarchy (org-service). VITE_ORG_MOCK=true keeps the sample data. ----
+// Adding, renaming and removing levels and moving designations only change the draft in the browser (the pure
+// functions above). The server stores the whole hierarchy when it is saved, and checks every rule again.
+
+export async function getHierarchy(): Promise<Hierarchy> {
+  if (useMock) return mockGetHierarchy()
+  return orgGet<Hierarchy>('/api/v1/hierarchy')
+}
+
+export async function saveHierarchy(draft: Hierarchy): Promise<Hierarchy> {
+  if (useMock) return mockSaveHierarchy(draft)
+  try {
+    return await authedJson<Hierarchy>(ORG_API_URL, 'PUT', '/api/v1/hierarchy', draft)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 400) throw new OrgError('invalid-hierarchy', error.message)
+    throw error
+  }
 }
