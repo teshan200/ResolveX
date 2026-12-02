@@ -2,18 +2,27 @@ import type { ReactElement } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AppLayout } from '../layout/AppLayout'
 import { areas, navItems } from '../layout/navigation'
+import { AdminUsersPage } from '../pages/AdminUsersPage'
 import { AiReviewQueuePage } from '../pages/AiReviewQueuePage'
 import { AnalyticsPage } from '../pages/AnalyticsPage'
-import { AuditLogPage } from '../pages/AuditLogPage'
+import { BillingPage } from '../pages/BillingPage'
 import { BranchEmployeesPage } from '../pages/BranchEmployeesPage'
 import { BranchDetailPage } from '../pages/BranchDetailPage'
 import { BranchesPage } from '../pages/BranchesPage'
+import { BranchAnalyticsPage } from '../pages/BranchAnalyticsPage'
 import { BranchOverviewPage } from '../pages/BranchOverviewPage'
 import { BranchTicketDetailPage } from '../pages/BranchTicketDetailPage'
+import { BranchTicketsPage } from '../pages/BranchTicketsPage'
 import { ChoosePlanPage } from '../pages/ChoosePlanPage'
 import { CompaniesPage } from '../pages/CompaniesPage'
 import { ComplaintDetailPage } from '../pages/ComplaintDetailPage'
+import { ComplaintsOverviewPage } from '../pages/ComplaintsOverviewPage'
 import { EscalatedToMePage } from '../pages/EscalatedToMePage'
+import { FeedbackFormsPage } from '../pages/FeedbackFormsPage'
+import { FormBuilderPage } from '../pages/FormBuilderPage'
+import { QrCodesPage } from '../pages/QrCodesPage'
+import { SettingsPage } from '../pages/SettingsPage'
+import { TenantDashboardPage } from '../pages/TenantDashboardPage'
 import { EscalationDetailPage } from '../pages/EscalationDetailPage'
 import { EmployeesPage } from '../pages/EmployeesPage'
 import { EscalationInboxPage } from '../pages/EscalationInboxPage'
@@ -29,13 +38,12 @@ import { PaymentPage } from '../pages/PaymentPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { PlansPricingPage } from '../pages/PlansPricingPage'
 import { PlatformAuditLogPage } from '../pages/PlatformAuditLogPage'
+import { PlatformAnalyticsPage } from '../pages/PlatformAnalyticsPage'
 import { PlatformOverviewPage } from '../pages/PlatformOverviewPage'
 import { ResetPasswordPage } from '../pages/ResetPasswordPage'
 import { RegisterPage } from '../pages/RegisterPage'
 import { ReportsPage } from '../pages/ReportsPage'
 import { ResolutionApprovalsPage } from '../pages/ResolutionApprovalsPage'
-import { SlaComplaintDetailPage } from '../pages/SlaComplaintDetailPage'
-import { SlaMonitoringPage } from '../pages/SlaMonitoringPage'
 import { SlaPoliciesPage } from '../pages/SlaPoliciesPage'
 
 import { StaffWorkloadPage } from '../pages/StaffWorkloadPage'
@@ -50,6 +58,8 @@ const builtPages: Record<string, ReactElement> = {
 
   '/branch/approvals': <ResolutionApprovalsPage />,
   '/super-admin/overview': <PlatformOverviewPage />,
+  '/super-admin/analytics': <PlatformAnalyticsPage />,
+  '/super-admin/admin-users': <AdminUsersPage />,
   '/super-admin/companies': <CompaniesPage />,
 
   '/branch/ai-review': <AiReviewQueuePage />,
@@ -58,17 +68,25 @@ const builtPages: Record<string, ReactElement> = {
   '/super-admin/plans': <PlansPricingPage />,
   '/super-admin/audit-log': <PlatformAuditLogPage />,
   '/branch/escalations': <EscalationInboxPage />,
+  '/branch/analytics': <BranchAnalyticsPage />,
   '/branch/overview': <BranchOverviewPage />,
   '/branch/staff': <StaffWorkloadPage />,
+  '/branch/tickets': <BranchTicketsPage />,
   '/branch/employees': <BranchEmployeesPage />,
+  '/tenant/dashboard': <TenantDashboardPage />,
+  '/tenant/feedback-forms': <FeedbackFormsPage />,
+  '/tenant/qr-codes': <QrCodesPage />,
+  '/tenant/billing': <BillingPage />,
+  '/tenant/settings': <SettingsPage />,
   '/tenant/analytics': <AnalyticsPage />,
-  '/tenant/audit-log': <AuditLogPage />,
+
+  '/tenant/complaints': <ComplaintsOverviewPage />,
+
   '/tenant/branches': <BranchesPage />,
   '/tenant/employees': <EmployeesPage />,
   '/tenant/hierarchy': <HierarchyPage />,
   '/tenant/escalated': <EscalatedToMePage />,
   '/tenant/reports': <ReportsPage />,
-  '/tenant/sla-monitoring': <SlaMonitoringPage />,
   '/tenant/sla-policies': <SlaPoliciesPage />,
 }
 
@@ -110,9 +128,9 @@ export function AppRoutes() {
             <>
               <Route path="branches/:branchId" element={<BranchDetailPage />} />
               <Route path="hierarchy/configure" element={<HierarchyConfigurePage />} />
+              <Route path="feedback-forms/:formId" element={<FormBuilderPage />} />
               <Route path="complaints/:complaintId" element={<ComplaintDetailPage />} />
               <Route path="escalated/:escalationId" element={<EscalationDetailPage />} />
-              <Route path="sla-monitoring/:complaintId" element={<SlaComplaintDetailPage />} />
             </>
           )}
         </Route>
