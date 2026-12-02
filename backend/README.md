@@ -22,6 +22,7 @@ backend/
   docker-compose.yml        PostgreSQL for local development
   db/init/                  one SQL file per service: its schema and database user
   tenant-service/           registration, tenants, tenant users (port 8081)
+  org-service/              branches, employees, hierarchy for the tenant dashboard (port 8082)
   gateway/                  planned (port 8080)
 ```
 
@@ -122,6 +123,39 @@ Details: the token is 256 random bits, only its SHA-256 hash is stored, a link w
 **Mail modes** (`MAIL_MODE`):
 - `log` (default, development only): no email is sent; the link is written to the service log as `DEVELOPMENT MODE ... Verification link: ...`. Never use this in production, because the link activates the tenant.
 - `smtp`: sends a real email. Also set `MAIL_FROM` and the standard Spring settings through the environment or `.env`: `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, and (for most providers) `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true` and `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true`.
+
+## org-service (branches, employees, hierarchy)
+
+Owns the `org` schema (user `org_svc`, port 8082) and serves the Tenant admin tabs Branches, Employees and Hierarchy. **Built so far: Branches and Hierarchy.**
+
+**Who may call:** only an onboarded tenant administrator (an active `TENANT_ADMIN` of an active, email-verified tenant). Everyone else gets 403: branch managers, staff, someone who signed in but has no company, and an admin whose tenant is still `PENDING`.
+
+**How it knows the tenant:** it checks the Asgardeo token itself (same rules as tenant-service), then asks tenant-service `GET /api/v1/me` with that token and uses the `tenant.id` and `role` it answers. It never reads the `tenant` schema. The answer is reused for 60 seconds (`resolvex.tenant-service.cache-ttl`), so a role change takes effect within a minute. If tenant-service cannot answer, org-service answers 503 (not 401). Every query is limited to the caller's tenant; another company's branch gives 404.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/branches?search=&status=&manager=&page=&pageSize=` | A page of branches plus the chip counts. `status`: `All`, `Active`, `Inactive`, `No manager`. `manager`: `any`, `assigned`, `none`, or an employee id. Page numbers start at 1. |
+| `GET /api/v1/branches/{id}` | One branch with the detail figures. QR codes, open complaints and SLA breach rate belong to other services, so they are 0 / null for now. |
+| `POST /api/v1/branches` | Add. Body: `name`, `address`, `phone`, `email`, optional `status` (`Active` or `Inactive`). 201 with the branch, 400 with `errors` per field, 409 `errors.name` if the name is used (any letter case). |
+| `PATCH /api/v1/branches/{id}` | Change any of the same fields (also used to activate or deactivate). |
+
+**Hierarchy** (a company's levels and the designations on them):
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/hierarchy` | `{ levels, unused }`, levels from the top: Tenant Admin (n+2), Branch Manager (n+1), then the ordinary levels n..1. The first time a company asks, it is given the standard restaurant hierarchy (3 levels, 11 designations placed, 7 unused). |
+| `PUT /api/v1/hierarchy` | Replaces the whole hierarchy in one transaction. Branch Manager and Tenant Admin in the body are ignored (they are always placed on top). Rules, checked again on the server: Level 1 exists, levels run 1 to n with no gaps, every level has a name and at least one designation, each designation is known to the company and on exactly one level, and Branch Manager is not placed by hand. A failure is 400 with `errors` (`levels`, `level-<n>`, `designation-<name>`) and nothing changes. Whatever is not placed becomes unused. |
+
+Tables: `org.hierarchy_levels` and `org.designations` (a designation keeps its id when it moves, which Employees will rely on).
+
+Run it (after `docker compose up -d`, and with tenant-service running):
+
+```bash
+cd backend/org-service
+mvn spring-boot:run
+```
+
+The database schema comes from `db/init/02-org.sql`. On a data volume that already exists, apply it once by hand: `docker exec -i resolvex-postgres psql -U resolvex -d resolvex < db/init/02-org.sql`. Settings and `.env` work as for tenant-service (`org-service/.env.example`).
 
 ## Conventions
 
