@@ -1,3 +1,134 @@
 # ResolveX Backend
 
-Planned: Java Spring Boot microservices, Spring Cloud Gateway, Ballerina SLA workflows, PostgreSQL.
+Java microservices behind a Spring Cloud Gateway, with one PostgreSQL database shared by all services (one schema per service). Identity is handled by Asgardeo (WSO2).
+
+## Stack and versions
+
+| Part | Choice |
+|---|---|
+| Java | 21 (Temurin) |
+| Framework | Spring Boot 4.1.x, Maven |
+| Database | PostgreSQL 16, Flyway migrations |
+| Identity | Asgardeo (sign-in, Google login, tokens) |
+| Gateway | Spring Cloud Gateway (matching Spring Cloud release for Spring Boot 4) |
+| Later | Ballerina SLA workflows, WebSockets, Spring AI with TypeSafe, SMTP, PayHere sandbox |
+
+Use the same Java and Spring Boot version in every service.
+
+## Layout and ports
+
+```
+backend/
+  docker-compose.yml        PostgreSQL for local development
+  db/init/                  one SQL file per service: its schema and database user
+  tenant-service/           registration, tenants, tenant users (port 8081)
+  gateway/                  planned (port 8080)
+```
+
+Services use ports 8081 onward. The front ends will call the gateway on 8080.
+
+## Run locally
+
+Start Docker Desktop, then:
+
+```bash
+cd backend
+docker compose up -d
+cd tenant-service
+mvn spring-boot:run
+```
+
+Check `http://localhost:8081/actuator/health`. It should report `UP`.
+
+Run the tests (the database container must be running):
+
+```bash
+mvn verify
+```
+
+Stop the database with `docker compose stop`. `docker compose down -v` also deletes the data. Init scripts in `db/init/` run only when the data volume is created, so after adding one run `docker compose down -v` and start again.
+
+## Database rules
+
+- One database, `resolvex`. Each service owns one schema (for example `tenant`) and connects as its own user (`tenant_svc`) that can only use that schema.
+- Each service runs its own Flyway migrations inside its own schema. Never edit a migration that has already run; add a new `V<n>__description.sql`.
+- No queries or foreign keys across schemas. A service stores another service's id as a plain value and asks that service for details.
+- Every tenant-owned table has a `tenant_id` column.
+- The local passwords in `docker-compose.yml` and `application.yml` are for development only.
+- Settings and secrets can be overridden with a `.env` file. Copy `backend/.env.example` (database container) and `backend/tenant-service/.env.example` (service) to `.env` next to it and edit. `.env` files are git-ignored; only the `.env.example` files are committed. Real secrets such as Asgardeo client secrets go only in `.env` or the environment, never in Git. The service user's password is created in `db/init/01-schemas.sql`, so change it there as well if you change `DB_PASSWORD`.
+
+## Authentication (Asgardeo)
+
+Sign-in, Google login and tokens are handled by Asgardeo (organization `org641gf`, front-end application "Resolve X"). The service is an OAuth2 resource server:
+
+- Every request except `/actuator/health` and `/actuator/info` needs `Authorization: Bearer <access token>`.
+- The token is a JWT. Its signature is checked with Asgardeo's published keys, and its issuer, expiry and audience (the front-end application's client id) must be valid. Otherwise the answer is 401 in the shared error shape.
+- **The tenant and role are never taken from the token or the request.** The token only proves who the person is (its `sub`). The service looks that user up in `tenant_users` and reads the tenant and role from our own database. Asgardeo's attribute settings (read-only and so on) only affect its screens, so a `tenant_id` claim is ignored on purpose.
+- A user with no record yet (for example someone who just signed in with Google) is signed in but not registered, and has no roles. A disabled user, or a user of a pending or suspended tenant, also has no roles.
+
+`GET /api/v1/me` returns the caller: `subject`, `email`, `name`, `registered`, `enabled`, `role` and `tenant` (`id`, `name`, `status`, or `null` when not registered).
+
+### Asgardeo console setup (what must be set for sign-in to work)
+
+Three applications exist in the organization. Their settings matter; sign-in fails in specific ways if one is wrong.
+
+| Application | Type | Used for |
+|---|---|---|
+| **ResolveX Web** | Standard-Based, OpenID Connect | Our own login page (email and password through app-native authentication) and the Google redirect. The front end uses its client id. |
+| **Resolve X** | Single-Page Application | The earlier hosted sign-in page. Still accepted as an audience; no longer used by the front end. |
+| **ResolveX Backend** | Machine-to-machine | The service creates and deletes users with it (SCIM). Its secret is only in `.env`. |
+
+Settings on **ResolveX Web**:
+
+- **Protocol tab:** allowed grant type `Code`, public client with PKCE, authorized redirect URLs `http://localhost:5174/auth/callback` and `http://localhost:5174/login`, allowed origin `http://localhost:5174`.
+- **Protocol tab, Access Token, token type: JWT.** With `Opaque` (the default for this application type) the service answers 401 with `Malformed token`, because it can only verify signed JWTs.
+- **Advanced tab:** "Enable app-native authentication API" on. The Single-Page Application type does not offer this option.
+- **Sign-in Method tab:** Username & Password, and Google, in the flow.
+
+Tokens from this application have the header type `at+jwt`, which the validators accept on purpose (see `AsgardeoJwtValidators`). Users created by registration can sign in with their plain email address.
+
+**ResolveX Backend** needs the create and delete user scopes on the SCIM2 Users API. All calls to Asgardeo use HTTP/1.1 with timeouts (`IdentityConfig`), because on some networks HTTP/2 connections to Asgardeo are closed before an answer arrives ("EOF reached while reading").
+
+Settings are in `application.yml` and can be overridden in `.env`: `ASGARDEO_ORG`, `ASGARDEO_SPA_CLIENT_ID`, `ASGARDEO_WEB_CLIENT_ID` (a token is accepted when its audience is one of these two apps), and the machine-to-machine `ASGARDEO_M2M_CLIENT_ID` / `ASGARDEO_M2M_CLIENT_SECRET` (secret, only in `.env`). CORS allows the front ends on `http://localhost:5173` and `http://localhost:5174` (`resolvex.cors.allowed-origins`).
+
+## Tenant registration
+
+`POST /api/v1/tenants/register` is public (no token). Body: `companyName`, `adminName`, `phone`, `email`, `password`, `acceptTerms` (must be `true`). Every rule is checked on the server; the front end only shows the messages it gets back.
+
+| Result | When |
+|---|---|
+| 201 `{ tenantId, email }` | The tenant (status `PENDING`) and its first admin (`TENANT_ADMIN`) were created |
+| 400 `errors` per field | A field is invalid, or Asgardeo refused the password (`errors.password`) |
+| 409 `errors.email` | The email is already registered (here or in Asgardeo) |
+| 503 | Asgardeo could not be reached or is misconfigured. Nothing is saved |
+
+How it works: the user is created in Asgardeo first (SCIM API, authenticated as the machine application, with the token cached), then the tenant and the local user record are saved in one database transaction. If that save fails, the Asgardeo user is deleted again, so no half-finished registration is left behind. A new tenant stays `PENDING` until it is activated; email verification and activation come in a later step. The password goes only to Asgardeo and is never stored or logged here.
+
+Found with a live call: Asgardeo refuses a plain user name ("User store is read only") and only accepts one with the user store prefix, so the service sends `DEFAULT/<email>` (setting `resolvex.asgardeo.api.user-store-domain`).
+
+The machine application "ResolveX Backend" needs these scopes on the **SCIM2 Users API (`/scim2/Users`)**: `internal_user_mgt_create` and `internal_user_mgt_delete` (the delete scope is only used to undo a failed registration). Its client id and secret go in `.env` as `ASGARDEO_M2M_CLIENT_ID` and `ASGARDEO_M2M_CLIENT_SECRET`.
+
+## Email verification
+
+After registration the new admin gets an email with a link, and using it activates the tenant (`PENDING` to `ACTIVE`). The link is `<FRONTEND_BASE_URL>/verify-email/confirm?token=<token>`; the web app needs a page at that path that calls the endpoint below with the token from the address bar.
+
+| Endpoint (public) | Result |
+|---|---|
+| `POST /api/v1/tenants/verify-email` `{ token }` | 200 `{ tenantId, email, status }`. 400 with `errors.token` if the link is unknown, expired or replaced. Using the same link twice is harmless (same 200) |
+| `POST /api/v1/tenants/resend-verification` `{ email }` | Always 202, whether or not an email was sent, so it cannot be used to find out who is registered. A new link is sent only for a `PENDING` tenant and only after the cooldown (45 seconds, matching the Resend button) |
+
+Details: the token is 256 random bits, only its SHA-256 hash is stored, a link works for 24 hours, and a resend invalidates the earlier link. A suspended tenant is not reactivated by a link. If the email cannot be sent, registration still succeeds and the user can press Resend.
+
+**Mail modes** (`MAIL_MODE`):
+- `log` (default, development only): no email is sent; the link is written to the service log as `DEVELOPMENT MODE ... Verification link: ...`. Never use this in production, because the link activates the tenant.
+- `smtp`: sends a real email. Also set `MAIL_FROM` and the standard Spring settings through the environment or `.env`: `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, and (for most providers) `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true` and `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true`.
+
+## Conventions
+
+- **API:** `/api/v1/...`, JSON.
+- **Errors:** every service returns the same shape, `{ "status", "message", "errors" }`, where `errors` maps field names to messages. Status codes: 400 validation, 401 not signed in, 403 not allowed, 404 not found, 409 conflict (for example a duplicate), 429 too many requests.
+- **Validation:** done on the server, never trusted from the front end. Format rules in request objects, business rules in services, constraints in the database.
+- **Tenant:** taken from the verified token (`tenant_id` claim), never from the request body or URL.
+- **Roles:** `SUPER_ADMIN`, `TENANT_ADMIN`, `BRANCH_MANAGER`, `STAFF`.
+- **Logging:** never log passwords, tokens or other secrets.
+- **Packages:** `com.resolvex.<service>`, with `controller`, `service`, `repository`, request/response objects and `common`.

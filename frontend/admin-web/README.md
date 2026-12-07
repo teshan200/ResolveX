@@ -26,7 +26,7 @@ src/
 
 - Colours, fonts and radii come from the Figma design tokens in `src/index.css`.
 - The menu for each role is defined in `src/layout/navigation.ts`.
-- There is no authentication yet. `/login` continues to the Super Admin area, and any area can be opened by its URL.
+- Sign-in uses our own login page with Asgardeo behind it (`src/auth/`): the form sends the email and password to Asgardeo's app-native authentication API, Google uses a page redirect, and the access token is sent to the backend (`GET /me`), which says who the user is and which area they belong to. Each area (`/super-admin`, `/tenant`, `/branch`) opens only for its own role, and the backend checks every request again. While building screens you can skip the redirects by setting `VITE_DISABLE_ROUTE_GUARDS=true` in a local `.env` (dev server only). See `.env.example`.
 
 ## Screens and API endpoints
 
@@ -37,8 +37,9 @@ All endpoints are under `/api/v1` and are **proposed**, to be agreed with the ba
 | Figma screen | Route | Status | Endpoints |
 |---|---|---|---|
 | Landing Page | `/` | Built | `GET /plans` |
-| Company Registration | `/register` | Built | `POST /tenants/register` |
-| Email Verification | `/verify-email` | Built | `POST /tenants/verify-email` |
+| Company Registration | `/register` | Built, connected to the backend | `POST /api/v1/tenants/register` |
+| Email Verification | `/verify-email` | Built, connected to the backend | `POST /api/v1/tenants/resend-verification` |
+| Email verification link (not in Figma, needed for the real flow) | `/verify-email/confirm?token=` | Built, connected to the backend | `POST /api/v1/tenants/verify-email` |
 | Sign up with Google, Connecting | `/signup/google` | Built | Handled by Asgardeo |
 | Login | `/login` | Built | Handled by Asgardeo, then `GET /me` |
 | Sign in with Google, Connecting | `/signin/google` | Built | Handled by Asgardeo |
@@ -47,7 +48,7 @@ All endpoints are under `/api/v1` and are **proposed**, to be agreed with the ba
 | Payment | `/payment` | Built | `POST /subscription/checkout` (PayHere sandbox) |
 | Onboarding Success | `/onboarding-success` | Built | `POST /tenants/activate` |
 
-Registration uses a mock service (`src/services/registrationService.ts`). To see the error state, register with the email `taken@example.com`.
+Registration, resend and email verification call the real backend (`src/services/registrationService.ts`, through `src/services/api.ts`). Start the backend first (see `backend/README.md`); the app finds it at `VITE_API_BASE_URL` (default `http://localhost:8081`, see `.env.example`). The backend decides what is valid and returns an error per field, which the form shows next to that field. In the backend's development mail mode the verification link is printed in the backend log instead of being emailed.
 
 The plan flow is Choose Plan (`/choose-plan`), Payment (`/payment`), then Onboarding Success. Plans and prices come from `src/services/planService.ts`, and the payment is a mock sandbox in `src/services/paymentService.ts`. In the Payment form, use the card `4242 4242 4242 4242` to succeed, or `4000 0000 0000 0002` to see a declined payment.
 

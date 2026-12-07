@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="48" viewBox="0 0 200 48" role="img" aria-label="ResolveX">
+  <rect x="0" y="4" width="40" height="40" rx="8" fill="#155e54"/>
+  <g transform="translate(8 12) scale(1.0)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="2" y="2" width="20" height="20" rx="3"/>
+    <path d="m7.5 12 3 3 6-6"/>
+  </g>
+  <text x="52" y="33" font-family="Inter, Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#162120">ResolveX</text>
+</svg>
