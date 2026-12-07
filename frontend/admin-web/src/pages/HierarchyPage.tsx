@@ -40,9 +40,12 @@ function SideCard({ title, description, children }: { title: string; description
 export function HierarchyPage() {
   const navigate = useNavigate()
   const [hierarchy, setHierarchy] = useState<Hierarchy | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
 
   useEffect(() => {
-    getHierarchy().then(setHierarchy)
+    getHierarchy()
+      .then(setHierarchy)
+      .catch((error: Error) => setProblem(error.message))
   }, [])
 
   const ordinary = hierarchy?.levels.filter((level) => !level.reserved) ?? []
@@ -62,6 +65,8 @@ export function HierarchyPage() {
           </Button>
         }
       />
+
+      {problem && <p className="text-sm leading-5 text-danger-fg">{problem}</p>}
 
       <div className="flex flex-wrap gap-2">
         <Chip tone="brand">n = {n} ordinary levels</Chip>

@@ -13,4 +13,6 @@ public interface TenantUserRepository extends JpaRepository<TenantUser, UUID> {
 
 	Optional<TenantUser> findByEmailIgnoreCase(String email);
 
+	Optional<TenantUser> findByEmployeeId(UUID employeeId);
+
 }

@@ -12,6 +12,14 @@ public interface IdentityUserClient {
 	 */
 	String createUser(NewIdentityUser user);
 
+	/**
+	 * Sets a new password for an existing user, used when an invited employee chooses their own.
+	 *
+	 * @throws IdentityRejectedException if the provider refused the password
+	 * @throws IdentityProviderUnavailableException if the provider could not be reached or is misconfigured
+	 */
+	void setPassword(String userId, String password);
+
 	/** Removes a user again, used to undo a half-finished registration. A missing user is not an error. */
 	void deleteUser(String userId);
 

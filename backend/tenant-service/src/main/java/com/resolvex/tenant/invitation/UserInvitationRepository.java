@@ -1,0 +1,16 @@
+package com.resolvex.tenant.invitation;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface UserInvitationRepository extends JpaRepository<UserInvitation, UUID> {
+
+	Optional<UserInvitation> findByTokenHash(String tokenHash);
+
+	void deleteByUserIdAndConsumedAtIsNull(UUID userId);
+
+	long countByUserId(UUID userId);
+
+}

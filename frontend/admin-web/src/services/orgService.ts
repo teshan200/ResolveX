@@ -13,6 +13,7 @@ import {
   employees as seedEmployees,
   hierarchy as seedHierarchy,
 } from '../features/org/mocks'
+import { ApiError, ORG_API_URL, authedJson } from './api'
 import type { ActiveStatus, Branch, BranchDetail, Employee, ProfileComplaint, Hierarchy, HierarchyLevel } from '../features/org/types'
 
 // Mock implementation. Replace the bodies with real calls when the backend is ready.
@@ -23,7 +24,7 @@ function delay(ms = 400) {
 
 /** A rule the UI shows as an error (for example "Designation Conflict"). */
 export class OrgError extends Error {
-  code: 'branch-has-manager' | 'not-in-hierarchy' | 'invalid-hierarchy' | 'not-found'
+  code: 'branch-has-manager' | 'not-in-hierarchy' | 'invalid-hierarchy' | 'not-found' | 'invalid-input'
 
   constructor(code: OrgError['code'], message: string) {
     super(message)
@@ -88,7 +89,7 @@ const branchCounts = (list: Branch[]) => ({
 
 const seedBranchCounts = branchCounts(seedBranches)
 
-export async function listBranches(filter: BranchFilter = {}): Promise<BranchList> {
+async function mockListBranches(filter: BranchFilter = {}): Promise<BranchList> {
   await delay()
   const query = filter.search?.trim().toLowerCase() ?? ''
   const { page = 1, pageSize = 6, manager = 'any', status = 'All' } = filter
@@ -134,7 +135,7 @@ export interface BranchDetailResult {
   detail: BranchDetail
 }
 
-export async function getBranchDetail(id: string): Promise<BranchDetailResult> {
+async function mockGetBranchDetail(id: string): Promise<BranchDetailResult> {
   await delay()
   const branch = branchStore.find((b) => b.id === id)
   if (!branch) throw new OrgError('not-found', 'Branch not found')
@@ -146,7 +147,7 @@ export async function getBranchDetail(id: string): Promise<BranchDetailResult> {
   }
 }
 
-export async function getBranch(id: string): Promise<Branch> {
+async function mockGetBranch(id: string): Promise<Branch> {
   await delay()
   const branch = branchStore.find((b) => b.id === id)
   if (!branch) throw new OrgError('not-found', 'Branch not found')
@@ -154,7 +155,7 @@ export async function getBranch(id: string): Promise<Branch> {
 }
 
 /** A branch can be added without a manager. It shows as Unassigned until one is set in Employees. */
-export async function addBranch(
+async function mockAddBranch(
   input: Pick<Branch, 'name' | 'address' | 'phone' | 'email'> & { status?: ActiveStatus },
 ): Promise<Branch> {
   await delay()
@@ -164,7 +165,7 @@ export async function addBranch(
   return branch
 }
 
-export async function updateBranch(
+async function mockUpdateBranch(
   id: string,
   changes: Partial<Pick<Branch, 'name' | 'address' | 'phone' | 'email' | 'status'>>,
 ): Promise<Branch> {
@@ -175,12 +176,93 @@ export async function updateBranch(
   return structuredClone(branch)
 }
 
-export async function setBranchStatus(id: string, status: ActiveStatus): Promise<Branch> {
+async function mockSetBranchStatus(id: string, status: ActiveStatus): Promise<Branch> {
   await delay()
   const branch = branchStore.find((b) => b.id === id)
   if (!branch) throw new OrgError('not-found', 'Branch not found')
   branch.status = status
   return structuredClone(branch)
+}
+
+
+// ---- Real branches (org-service). Set VITE_ORG_MOCK=true in .env to use the sample data below instead. ----
+
+const useMock = import.meta.env.VITE_ORG_MOCK === 'true'
+
+const orgGet = <T,>(path: string) => authedJson<T>(ORG_API_URL, 'GET', path)
+
+/** "2026-03-14T10:00:00Z" becomes "14 Mar 2026", the way the screens show dates. */
+function shortDate(iso: string | null): string | null {
+  if (!iso) return null
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+type BranchFields = Pick<Branch, 'name' | 'address' | 'phone' | 'email'>
+
+export async function listBranches(filter: BranchFilter = {}): Promise<BranchList> {
+  if (useMock) return mockListBranches(filter)
+  const { search = '', manager = 'any', status = 'All', page = 1, pageSize = 6 } = filter
+  const query = new URLSearchParams({ search, manager, status, page: String(page), pageSize: String(pageSize) })
+  const list = await orgGet<Omit<BranchList, 'items'> & { items: (Omit<BranchRow, 'manager'> & { manager: EmployeeView | null })[] }>(
+    `/api/v1/branches?${query}`,
+  )
+  return { ...list, items: list.items.map((row) => ({ ...row, manager: row.manager ? toRow(row.manager) : null })) }
+}
+
+export async function getBranchDetail(id: string): Promise<BranchDetailResult> {
+  if (useMock) return mockGetBranchDetail(id)
+  try {
+    const result = await orgGet<{
+      branch: Branch
+      manager: EmployeeView | null
+      detail: {
+        createdAt: string
+        managerSince: string | null
+        qrCodes: number
+        openComplaints: number
+        slaBreachRate: string | null
+      }
+    }>(`/api/v1/branches/${encodeURIComponent(id)}`)
+    const { detail } = result
+    return {
+      branch: result.branch,
+      manager: result.manager ? toRow(result.manager) : null,
+      detail: {
+        createdAt: shortDate(detail.createdAt) ?? '',
+        managerSince: shortDate(detail.managerSince),
+        qrCodes: detail.qrCodes,
+        openComplaints: detail.openComplaints,
+        slaBreachRate: detail.slaBreachRate ?? '0%',
+      },
+    }
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) throw new OrgError('not-found', 'Branch not found')
+    throw error
+  }
+}
+
+export async function getBranch(id: string): Promise<Branch> {
+  if (useMock) return mockGetBranch(id)
+  return (await getBranchDetail(id)).branch
+}
+
+/** A branch can be added without a manager. It shows as Unassigned until one is set in Employees. */
+export async function addBranch(input: BranchFields & { status?: ActiveStatus }): Promise<Branch> {
+  if (useMock) return mockAddBranch(input)
+  return authedJson<Branch>(ORG_API_URL, 'POST', '/api/v1/branches', input)
+}
+
+export async function updateBranch(
+  id: string,
+  changes: Partial<BranchFields & { status: ActiveStatus }>,
+): Promise<Branch> {
+  if (useMock) return mockUpdateBranch(id, changes)
+  return authedJson<Branch>(ORG_API_URL, 'PATCH', `/api/v1/branches/${encodeURIComponent(id)}`, changes)
+}
+
+export async function setBranchStatus(id: string, status: ActiveStatus): Promise<Branch> {
+  if (useMock) return mockSetBranchStatus(id, status)
+  return updateBranch(id, { status })
 }
 
 // --------------------------------------------------------------- Employees
@@ -244,7 +326,7 @@ const employeeCounts = (list: Employee[]) => ({
   inactive: list.filter((e) => e.status === 'Inactive').length,
 })
 
-export async function listEmployees(filter: EmployeeFilter = {}): Promise<EmployeeList> {
+async function mockListEmployees(filter: EmployeeFilter = {}): Promise<EmployeeList> {
   await delay()
   const query = filter.search?.trim().toLowerCase() ?? ''
   const {
@@ -306,7 +388,7 @@ export async function listEmployees(filter: EmployeeFilter = {}): Promise<Employ
   }
 }
 
-export async function getEmployee(id: string): Promise<EmployeeRow> {
+async function mockGetEmployee(id: string): Promise<EmployeeRow> {
   await delay()
   const employee = employeeStore.find((e) => e.id === id)
   if (!employee) throw new OrgError('not-found', 'Employee not found')
@@ -319,7 +401,7 @@ export interface EmployeeProfile {
   complaints: ProfileComplaint[]
 }
 
-export async function getEmployeeProfile(id: string): Promise<EmployeeProfile> {
+async function mockGetEmployeeProfile(id: string): Promise<EmployeeProfile> {
   await delay(150)
   const employee = employeeStore.find((e) => e.id === id)
   if (!employee) throw new OrgError('not-found', 'Employee not found')
@@ -339,7 +421,7 @@ export interface BranchOption {
   managerName: string | null
 }
 
-export async function listBranchOptions(): Promise<BranchOption[]> {
+async function mockListBranchOptions(): Promise<BranchOption[]> {
   await delay(100)
   return branchStore.map((b) => ({
     id: b.id,
@@ -360,7 +442,7 @@ export interface DesignationGroup {
  * Only designations placed in the hierarchy are offered, and Branch Manager is left out because it is
  * assigned from Edit employee. No groups at all is the "No eligible designations" state.
  */
-export async function listEligibleDesignations(): Promise<DesignationGroup[]> {
+async function mockListEligibleDesignations(): Promise<DesignationGroup[]> {
   await delay(100)
   return ordinaryLevels(hierarchyStore)
     .filter((l) => l.designations.length > 0)
@@ -369,7 +451,7 @@ export async function listEligibleDesignations(): Promise<DesignationGroup[]> {
 }
 
 /** How many designations the company has defined but not placed in the hierarchy. */
-export const countUnusedDesignations = () => hierarchyStore.unused.length
+const mockCountUnusedDesignations = () => hierarchyStore.unused.length
 
 export interface NewEmployee {
   name: string
@@ -381,7 +463,7 @@ export interface NewEmployee {
   branchManager?: boolean
 }
 
-export async function addEmployee(input: NewEmployee): Promise<EmployeeRow> {
+async function mockAddEmployee(input: NewEmployee): Promise<EmployeeRow> {
   await delay()
   const branch = branchStore.find((b) => b.id === input.branchId)
   if (input.branchManager) {
@@ -425,7 +507,7 @@ export interface EmployeeChanges {
   previousManagerDesignation?: string
 }
 
-export async function updateEmployee(id: string, changes: EmployeeChanges): Promise<EmployeeRow> {
+async function mockUpdateEmployee(id: string, changes: EmployeeChanges): Promise<EmployeeRow> {
   await delay()
   const employee = employeeStore.find((e) => e.id === id)
   if (!employee) throw new OrgError('not-found', 'Employee not found')
@@ -475,7 +557,7 @@ export async function updateEmployee(id: string, changes: EmployeeChanges): Prom
   return withLevel(employee)
 }
 
-export async function removeEmployee(id: string): Promise<void> {
+async function mockRemoveEmployee(id: string): Promise<void> {
   await delay()
   const employee = employeeStore.find((e) => e.id === id)
   if (!employee) throw new OrgError('not-found', 'Employee not found')
@@ -484,6 +566,138 @@ export async function removeEmployee(id: string): Promise<void> {
   if (branch) {
     branch.staffCount = Math.max(0, branch.staffCount - 1)
     if (branch.managerId === id) branch.managerId = null
+  }
+}
+
+
+// ---- Real employees (org-service). The Branch Manager area (/branch) keeps the sample data: it is not built yet,
+// and org-service only serves tenant administrators. VITE_ORG_MOCK=true keeps the sample data everywhere. ----
+
+const realEmployees = () => !useMock && !window.location.pathname.startsWith('/branch')
+
+/** What org-service sends for an employee. */
+type EmployeeView = Omit<EmployeeRow, 'lastActive' | 'returnAt'> & { lastActiveAt: string | null; createdAt: string }
+
+function ago(iso: string): string {
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000))
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`
+  if (minutes < 48 * 60) return 'yesterday'
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+
+/** "Now", "12 min ago", "Yesterday", or "Invited · 3 h ago" for someone who has not been seen yet. */
+function lastActiveLabel(view: EmployeeView): string {
+  if (!view.lastActiveAt) return `Invited · ${ago(view.createdAt)}`
+  const text = ago(view.lastActiveAt)
+  return text === 'just now' ? 'Now' : text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+function toRow(view: EmployeeView): EmployeeRow {
+  const { lastActiveAt, createdAt, ...rest } = view
+  void lastActiveAt
+  void createdAt
+  return { ...rest, lastActive: lastActiveLabel(view), returnAt: null }
+}
+
+/** The screens show a rule the server refused as text in the panel, so every server answer becomes an OrgError. */
+function asOrgError(error: unknown): never {
+  if (error instanceof ApiError) {
+    const { fieldErrors } = error
+    if (fieldErrors.branchManager) throw new OrgError('branch-has-manager', fieldErrors.branchManager)
+    if (fieldErrors.designation?.endsWith('is not in your hierarchy')) {
+      throw new OrgError('not-in-hierarchy', fieldErrors.designation)
+    }
+    if (error.status === 404) throw new OrgError('not-found', 'Employee not found')
+    throw new OrgError('invalid-input', Object.values(fieldErrors)[0] ?? error.message)
+  }
+  throw error
+}
+
+let realUnusedDesignations = 0
+
+export const countUnusedDesignations = () => (realEmployees() ? realUnusedDesignations : mockCountUnusedDesignations())
+
+export async function listEmployees(filter: EmployeeFilter = {}): Promise<EmployeeList> {
+  if (!realEmployees()) return mockListEmployees(filter)
+  const { search = '', branchId = 'All', designation = 'All', level = 'All', status = 'All', sort, page = 1, pageSize = 9 } = filter
+  const query = new URLSearchParams({
+    search,
+    branchId,
+    designation,
+    level: String(level),
+    status,
+    page: String(page),
+    pageSize: String(pageSize),
+  })
+  if (sort) {
+    query.set('sort', sort.key)
+    query.set('direction', sort.direction)
+  }
+  const result = await orgGet<Omit<EmployeeList, 'items' | 'needsDesignation'> & { items: EmployeeView[]; needsDesignation: EmployeeView[] }>(
+    `/api/v1/employees?${query}`,
+  )
+  return { ...result, items: result.items.map(toRow), needsDesignation: result.needsDesignation.map(toRow) }
+}
+
+export async function getEmployee(id: string): Promise<EmployeeRow> {
+  if (!realEmployees()) return mockGetEmployee(id)
+  try {
+    return toRow(await orgGet<EmployeeView>(`/api/v1/employees/${encodeURIComponent(id)}`))
+  } catch (error) {
+    return asOrgError(error)
+  }
+}
+
+export async function getEmployeeProfile(id: string): Promise<EmployeeProfile> {
+  if (!realEmployees()) return mockGetEmployeeProfile(id)
+  try {
+    const profile = await orgGet<{ employee: EmployeeView; slaMet: string; complaints: ProfileComplaint[] }>(
+      `/api/v1/employees/${encodeURIComponent(id)}/profile`,
+    )
+    return { ...profile, employee: toRow(profile.employee) }
+  } catch (error) {
+    return asOrgError(error)
+  }
+}
+
+export async function listBranchOptions(): Promise<BranchOption[]> {
+  if (!realEmployees()) return mockListBranchOptions()
+  return orgGet<BranchOption[]>('/api/v1/branch-options')
+}
+
+export async function listEligibleDesignations(): Promise<DesignationGroup[]> {
+  if (!realEmployees()) return mockListEligibleDesignations()
+  const result = await orgGet<{ groups: DesignationGroup[]; unusedCount: number }>('/api/v1/hierarchy/eligible')
+  realUnusedDesignations = result.unusedCount
+  return result.groups
+}
+
+export async function addEmployee(input: NewEmployee): Promise<EmployeeRow> {
+  if (!realEmployees()) return mockAddEmployee(input)
+  try {
+    return toRow(await authedJson<EmployeeView>(ORG_API_URL, 'POST', '/api/v1/employees', input))
+  } catch (error) {
+    return asOrgError(error)
+  }
+}
+
+export async function updateEmployee(id: string, changes: EmployeeChanges): Promise<EmployeeRow> {
+  if (!realEmployees()) return mockUpdateEmployee(id, changes)
+  try {
+    return toRow(await authedJson<EmployeeView>(ORG_API_URL, 'PATCH', `/api/v1/employees/${encodeURIComponent(id)}`, changes))
+  } catch (error) {
+    return asOrgError(error)
+  }
+}
+
+export async function removeEmployee(id: string): Promise<void> {
+  if (!realEmployees()) return mockRemoveEmployee(id)
+  try {
+    await authedJson<void>(ORG_API_URL, 'DELETE', `/api/v1/employees/${encodeURIComponent(id)}`)
+  } catch (error) {
+    return asOrgError(error)
   }
 }
 
@@ -589,17 +803,25 @@ export function validateHierarchy(draft: Hierarchy): HierarchyValidation {
   return { checks, issues, valid: issues === 0 }
 }
 
+/** Employees per designation, as last reported by org-service with the hierarchy. */
+let realEmployeeCounts: Record<string, number> = {}
+
 /** How many employees hold any of these designations. */
 export function countEmployeesWith(designations: string[]): number {
-  return designations.reduce((sum, name) => sum + (employeesPerDesignation[name] ?? 0), 0)
+  const counts = useMock ? employeesPerDesignation : realEmployeeCounts
+  return designations.reduce((sum, name) => sum + (counts[name] ?? 0), 0)
 }
 
 function seedEmployeesWithoutLevel(draft: Hierarchy) {
+  if (!useMock) {
+    const inUse = new Set(ordinaryLevels(draft).flatMap((l) => l.designations))
+    return Object.entries(realEmployeeCounts).reduce((sum, [name, count]) => (inUse.has(name) ? sum : sum + count), 0)
+  }
   const placed = new Set([BRANCH_MANAGER_DESIGNATION, ...ordinaryLevels(draft).flatMap((l) => l.designations)])
   return employeeStore.filter((e) => !placed.has(e.designation)).length
 }
 
-export async function getHierarchy(): Promise<Hierarchy> {
+async function mockGetHierarchy(): Promise<Hierarchy> {
   await delay()
   return structuredClone(hierarchyStore)
 }
@@ -665,10 +887,31 @@ function reserveTop(ordinary: HierarchyLevel[], unused: string[]): Hierarchy {
   }
 }
 
-export async function saveHierarchy(draft: Hierarchy): Promise<Hierarchy> {
+async function mockSaveHierarchy(draft: Hierarchy): Promise<Hierarchy> {
   await delay()
   const { valid } = validateHierarchy(draft)
   if (!valid) throw new OrgError('invalid-hierarchy', 'Invalid configurations can’t be saved')
   hierarchyStore = structuredClone(draft)
   return structuredClone(hierarchyStore)
+}
+
+// ---- Real hierarchy (org-service). VITE_ORG_MOCK=true keeps the sample data. ----
+// Adding, renaming and removing levels and moving designations only change the draft in the browser (the pure
+// functions above). The server stores the whole hierarchy when it is saved, and checks every rule again.
+
+export async function getHierarchy(): Promise<Hierarchy> {
+  if (useMock) return mockGetHierarchy()
+  const { employeeCounts, ...hierarchy } = await orgGet<Hierarchy & { employeeCounts?: Record<string, number> }>('/api/v1/hierarchy')
+  realEmployeeCounts = employeeCounts ?? {}
+  return hierarchy
+}
+
+export async function saveHierarchy(draft: Hierarchy): Promise<Hierarchy> {
+  if (useMock) return mockSaveHierarchy(draft)
+  try {
+    return await authedJson<Hierarchy>(ORG_API_URL, 'PUT', '/api/v1/hierarchy', draft)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 400) throw new OrgError('invalid-hierarchy', error.message)
+    throw error
+  }
 }

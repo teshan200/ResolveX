@@ -32,6 +32,8 @@ public class SecurityConfig {
 				.requestMatchers("/actuator/health/**", "/actuator/health", "/actuator/info").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/v1/tenants/register", "/api/v1/tenants/verify-email",
 						"/api/v1/tenants/resend-verification").permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/v1/invitations/accept").permitAll()
+				.requestMatchers("/api/v1/employee-accounts/**").hasRole("TENANT_ADMIN")
 				.anyRequest().authenticated())
 			.exceptionHandling((errors) -> errors
 				.authenticationEntryPoint(handlers)
