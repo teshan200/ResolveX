@@ -9,9 +9,13 @@ interface ModalProps {
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
+  // 'lg' is the wider dialog used for longer content.
+  size?: 'md' | 'lg'
+  // Space above the dialog. Most designs put it 200px from the top; the QR code dialogs use 160px.
+  topClass?: string
 }
 
-export function Modal({ open, title, onClose, children, footer }: ModalProps) {
+export function Modal({ open, title, onClose, children, footer, size = 'md', topClass = 'pt-50' }: ModalProps) {
   const titleId = useId()
 
   useEffect(() => {
@@ -27,14 +31,14 @@ export function Modal({ open, title, onClose, children, footer }: ModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-overlay/48 p-4 pt-50"
+      className={`fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-overlay/48 p-4 ${topClass}`}
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-110 overflow-hidden rounded-xl bg-surface shadow-[0_24px_48px_-12px_rgba(11,19,18,0.16)]"
+        className={`w-full ${size === 'lg' ? 'max-w-150' : 'max-w-110'} overflow-hidden rounded-xl bg-surface shadow-[0_24px_48px_-12px_rgba(11,19,18,0.16)]`}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between px-6 pt-6 pb-2">
