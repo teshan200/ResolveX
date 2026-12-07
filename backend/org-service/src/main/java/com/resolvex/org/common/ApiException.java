@@ -28,6 +28,15 @@ public class ApiException extends RuntimeException {
 		return new ApiException(409, message, Map.of(field, message));
 	}
 
+	public static ApiException serviceUnavailable(String message) {
+		return new ApiException(503, message, Map.of());
+	}
+
+	/** Another service answered with its own status and field messages; they are passed on as they are. */
+	public static ApiException of(int status, String message, Map<String, String> errors) {
+		return new ApiException(status, message, errors);
+	}
+
 	public int status() {
 		return this.status;
 	}

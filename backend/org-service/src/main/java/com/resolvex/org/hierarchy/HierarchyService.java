@@ -17,6 +17,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import com.resolvex.org.common.ApiException;
+import com.resolvex.org.employee.EmployeeRepository;
+import com.resolvex.org.hierarchy.HierarchyDto.Eligible;
+import com.resolvex.org.hierarchy.HierarchyDto.EligibleGroup;
 import com.resolvex.org.hierarchy.HierarchyDto.LevelDto;
 
 /**
@@ -34,15 +37,19 @@ public class HierarchyService {
 
 	private final HierarchySeeder seeder;
 
+	private final EmployeeRepository employees;
+
 	private final TransactionTemplate transaction;
 
 	private final Clock clock;
 
 	public HierarchyService(HierarchyLevelRepository levels, DesignationRepository designations,
-			HierarchySeeder seeder, PlatformTransactionManager transactionManager, Clock clock) {
+			HierarchySeeder seeder, EmployeeRepository employees, PlatformTransactionManager transactionManager,
+			Clock clock) {
 		this.levels = levels;
 		this.designations = designations;
 		this.seeder = seeder;
+		this.employees = employees;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
@@ -109,6 +116,52 @@ public class HierarchyService {
 		}
 	}
 
+	/** What an employee needs to know about the hierarchy: designations by id and name, and the number of levels. */
+	public record Directory(Map<UUID, Designation> byId, Map<String, Designation> byLowerName, int ordinaryLevels) {
+
+		/** The level of a designation, or null when it is not placed on any level. */
+		public Integer levelOf(UUID designationId) {
+			Designation designation = (designationId == null) ? null : this.byId.get(designationId);
+			return (designation == null) ? null : designation.getLevelNumber();
+		}
+
+		/** Branch Manager sits directly above the ordinary levels. */
+		public int managerLevel() {
+			return this.ordinaryLevels + 1;
+		}
+
+		/** The designation with this name, but only when it is placed on a level (so it can be given to someone). */
+		public Designation placed(String name) {
+			Designation designation = (name == null) ? null : this.byLowerName.get(name.trim().toLowerCase(Locale.ROOT));
+			return (designation == null || designation.getLevelNumber() == null) ? null : designation;
+		}
+
+	}
+
+	/** The company's designations and level count. Gives a new company its starting hierarchy first. */
+	public Directory directory(UUID tenantId) {
+		ensureSeeded(tenantId);
+		return this.transaction.execute((status) -> {
+			Map<UUID, Designation> byId = new HashMap<>();
+			Map<String, Designation> byName = new HashMap<>();
+			for (Designation designation : this.designations.findByTenantId(tenantId)) {
+				byId.put(designation.getId(), designation);
+				byName.put(designation.getName().toLowerCase(Locale.ROOT), designation);
+			}
+			return new Directory(byId, byName, this.levels.findByTenantIdOrderByNumberAsc(tenantId).size());
+		});
+	}
+
+	/** Designations placed on levels, grouped by level (highest first). Branch Manager is not among them. */
+	public Eligible eligible(UUID tenantId) {
+		HierarchyDto hierarchy = get(tenantId);
+		List<EligibleGroup> groups = hierarchy.levels().stream()
+			.filter((level) -> !level.reserved() && !level.designations().isEmpty())
+			.map((level) -> new EligibleGroup(level.level(), level.name(), level.designations()))
+			.toList();
+		return new Eligible(groups, hierarchy.unused().size());
+	}
+
 	private void ensureSeeded(UUID tenantId) {
 		try {
 			this.seeder.seed(tenantId);
@@ -143,7 +196,16 @@ public class HierarchyService {
 			.filter((designation) -> designation.getLevelNumber() == null)
 			.map(Designation::getName)
 			.toList();
-		return new HierarchyDto(result, unused);
+		Map<UUID, String> nameOf = new HashMap<>();
+		all.forEach((designation) -> nameOf.put(designation.getId(), designation.getName()));
+		Map<String, Integer> counts = new java.util.LinkedHashMap<>();
+		for (Object[] row : this.employees.countByDesignation(tenantId)) {
+			String name = nameOf.get((UUID) row[0]);
+			if (name != null) {
+				counts.put(name, ((Number) row[1]).intValue());
+			}
+		}
+		return new HierarchyDto(result, unused, counts);
 	}
 
 	private static List<LevelDto> ordinaryLevels(HierarchyDto request) {

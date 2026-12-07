@@ -25,6 +25,11 @@ class HierarchyController {
 		return this.service.get(caller.tenantId());
 	}
 
+	@GetMapping("/eligible")
+	HierarchyDto.Eligible eligible(@AuthenticationPrincipal Caller caller) {
+		return this.service.eligible(caller.tenantId());
+	}
+
 	@PutMapping
 	HierarchyDto save(@AuthenticationPrincipal Caller caller, @RequestBody HierarchyDto request) {
 		return this.service.save(caller.tenantId(), request);

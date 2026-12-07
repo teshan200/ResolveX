@@ -110,6 +110,20 @@ public class Branch {
 		return this.updatedAt;
 	}
 
+	/** Makes this employee the manager of the branch. */
+	public void assignManager(UUID employeeId, Instant now) {
+		this.managerEmployeeId = employeeId;
+		this.managerSince = now;
+		this.updatedAt = now;
+	}
+
+	/** The branch has no manager (Unassigned). */
+	public void clearManager(Instant now) {
+		this.managerEmployeeId = null;
+		this.managerSince = null;
+		this.updatedAt = now;
+	}
+
 	/** Changes the given details. A null argument leaves that detail as it is. */
 	public void update(String name, String address, String phone, String email, BranchStatus status, Instant now) {
 		if (name != null) {

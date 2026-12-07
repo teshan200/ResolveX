@@ -23,6 +23,8 @@ import com.resolvex.org.branch.BranchResponses.BranchView;
 import com.resolvex.org.branch.BranchResponses.Counts;
 import com.resolvex.org.branch.BranchResponses.Detail;
 import com.resolvex.org.common.ApiException;
+import com.resolvex.org.employee.EmployeeResponses.EmployeeView;
+import com.resolvex.org.employee.EmployeeService;
 
 import jakarta.persistence.criteria.Predicate;
 
@@ -41,10 +43,13 @@ public class BranchService {
 
 	private final BranchRepository branches;
 
+	private final EmployeeService employees;
+
 	private final Clock clock;
 
-	public BranchService(BranchRepository branches, Clock clock) {
+	public BranchService(BranchRepository branches, EmployeeService employees, Clock clock) {
 		this.branches = branches;
+		this.employees = employees;
 		this.clock = clock;
 	}
 
@@ -58,9 +63,11 @@ public class BranchService {
 		int index = Math.max(page, 1) - 1;
 		Page<Branch> found = this.branches.findAll(filter(tenantId, search, status, manager),
 				PageRequest.of(index, size, Sort.by("createdAt").and(Sort.by("name"))));
+		Map<UUID, Integer> staff = this.employees.staffCounts(tenantId);
+		Map<UUID, EmployeeView> managers = this.employees.managersOf(tenantId, found.getContent());
 		List<BranchRow> rows = new ArrayList<>();
 		for (Branch branch : found.getContent()) {
-			rows.add(row(branch));
+			rows.add(row(branch, staff, managers.get(branch.getId())));
 		}
 		return new BranchList(rows, found.getTotalElements(), Math.max(1, found.getTotalPages()), counts(tenantId));
 	}
@@ -68,13 +75,14 @@ public class BranchService {
 	@Transactional(readOnly = true)
 	public BranchDetail detail(UUID tenantId, String id) {
 		Branch branch = find(tenantId, id);
-		return new BranchDetail(view(branch), null,
+		EmployeeView manager = this.employees.managersOf(tenantId, List.of(branch)).get(branch.getId());
+		return new BranchDetail(view(branch, this.employees.staffCounts(tenantId)), manager,
 				new Detail(branch.getCreatedAt(), branch.getManagerSince(), 0, 0, null));
 	}
 
 	@Transactional(readOnly = true)
 	public BranchView get(UUID tenantId, String id) {
-		return view(find(tenantId, id));
+		return view(find(tenantId, id), this.employees.staffCounts(tenantId));
 	}
 
 	@Transactional
@@ -95,7 +103,7 @@ public class BranchService {
 		}
 		Branch branch = new Branch(UUID.randomUUID(), tenantId, name, BranchRules.squash(request.address()),
 				request.phone().trim(), request.email().trim().toLowerCase(Locale.ROOT), status, this.clock.instant());
-		return view(save(branch));
+		return view(save(branch), Map.of());
 	}
 
 	@Transactional
@@ -119,7 +127,7 @@ public class BranchService {
 		branch.update(name, BranchRules.squash(request.address()),
 				(request.phone() == null) ? null : request.phone().trim(),
 				(request.email() == null) ? null : request.email().trim().toLowerCase(Locale.ROOT), status, now);
-		return view(save(branch));
+		return view(save(branch), this.employees.staffCounts(tenantId));
 	}
 
 	private Branch save(Branch branch) {
@@ -182,14 +190,16 @@ public class BranchService {
 		};
 	}
 
-	private static BranchView view(Branch branch) {
+	private static BranchView view(Branch branch, Map<UUID, Integer> staff) {
 		return new BranchView(branch.getId().toString(), branch.getName(), branch.getAddress(), branch.getPhone(),
-				branch.getEmail(), idOf(branch.getManagerEmployeeId()), 0, branch.getStatus().label());
+				branch.getEmail(), idOf(branch.getManagerEmployeeId()), staff.getOrDefault(branch.getId(), 0),
+				branch.getStatus().label());
 	}
 
-	private static BranchRow row(Branch branch) {
+	private static BranchRow row(Branch branch, Map<UUID, Integer> staff, EmployeeView manager) {
 		return new BranchRow(branch.getId().toString(), branch.getName(), branch.getAddress(), branch.getPhone(),
-				branch.getEmail(), idOf(branch.getManagerEmployeeId()), 0, branch.getStatus().label(), null);
+				branch.getEmail(), idOf(branch.getManagerEmployeeId()), staff.getOrDefault(branch.getId(), 0),
+				branch.getStatus().label(), manager);
 	}
 
 	private static String idOf(UUID id) {

@@ -66,6 +66,31 @@ class AsgardeoUserClient implements IdentityUserClient {
 	}
 
 	@Override
+	public void setPassword(String userId, String password) {
+		Map<String, Object> operation = new LinkedHashMap<>();
+		operation.put("op", "replace");
+		operation.put("value", Map.of("password", password));
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("schemas", List.of("urn:ietf:params:scim:api:messages:2.0:PatchOp"));
+		body.put("Operations", List.of(operation));
+		try {
+			this.restClient.patch()
+				.uri("/scim2/Users/{id}", userId)
+				.headers((headers) -> headers.setBearerAuth(this.tokens.accessToken()))
+				.contentType(MediaType.APPLICATION_JSON)
+				.body(body)
+				.retrieve()
+				.toBodilessEntity();
+		}
+		catch (RestClientResponseException ex) {
+			throw translate(ex);
+		}
+		catch (RestClientException ex) {
+			throw new IdentityProviderUnavailableException("Could not reach Asgardeo", ex);
+		}
+	}
+
+	@Override
 	public void deleteUser(String userId) {
 		try {
 			this.restClient.delete()

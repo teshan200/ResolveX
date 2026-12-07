@@ -107,7 +107,9 @@ How it works: the user is created in Asgardeo first (SCIM API, authenticated as 
 
 Found with a live call: Asgardeo refuses a plain user name ("User store is read only") and only accepts one with the user store prefix, so the service sends `DEFAULT/<email>` (setting `resolvex.asgardeo.api.user-store-domain`).
 
-The machine application "ResolveX Backend" needs these scopes on the **SCIM2 Users API (`/scim2/Users`)**: `internal_user_mgt_create` and `internal_user_mgt_delete` (the delete scope is only used to undo a failed registration). Its client id and secret go in `.env` as `ASGARDEO_M2M_CLIENT_ID` and `ASGARDEO_M2M_CLIENT_SECRET`.
+The machine application "ResolveX Backend" needs these scopes on the **SCIM2 Users API (`/scim2/Users`)**: `internal_user_mgt_create`, `internal_user_mgt_delete` and `internal_user_mgt_update`. The delete scope undoes a failed registration and removes an employee's account; the **update** scope (new) lets an invited employee choose their password. Authorize it in the Asgardeo console (API Authorization, SCIM2 Users, add the scope to the machine application) before using employee invitations.
+
+**Employee accounts and invitations (tenant-service).** `PUT /api/v1/employee-accounts/{employeeId}` (body `name`, `email`, `role` = `BRANCH_MANAGER` or `STAFF`), `DELETE /api/v1/employee-accounts/{employeeId}` and `POST /api/v1/employee-accounts/{employeeId}/invitation` (send the link again) are for tenant administrators only; the company always comes from their token. A new account is created at Asgardeo with a long random placeholder password that nobody sees, and an invitation is issued. For now the invitation link is **written to the tenant-service log** (`EMPLOYEE INVITE: ... Set-password link`) instead of being emailed (`LoggingInvitationSender`; replace it with a real sender before going live, and keep that log private because the link lets its holder set the password). The link opens the web app's "Set a new password" page (`/reset-password?token=...`), which calls the public `POST /api/v1/invitations/accept` (`token`, `password`): it sets the password at Asgardeo, confirms the email, and the link cannot be used again. Links expire after 7 days (`resolvex.invitation.ttl`). Table `user_invitations` stores only a hash of each token. Its client id and secret go in `.env` as `ASGARDEO_M2M_CLIENT_ID` and `ASGARDEO_M2M_CLIENT_SECRET`.
 
 ## Email verification
 
@@ -126,7 +128,7 @@ Details: the token is 256 random bits, only its SHA-256 hash is stored, a link w
 
 ## org-service (branches, employees, hierarchy)
 
-Owns the `org` schema (user `org_svc`, port 8082) and serves the Tenant admin tabs Branches, Employees and Hierarchy. **Built so far: Branches and Hierarchy.**
+Owns the `org` schema (user `org_svc`, port 8082) and serves the Tenant admin tabs Branches, Employees and Hierarchy. **Built so far: Branches, Hierarchy and Employees.**
 
 **Who may call:** only an onboarded tenant administrator (an active `TENANT_ADMIN` of an active, email-verified tenant). Everyone else gets 403: branch managers, staff, someone who signed in but has no company, and an admin whose tenant is still `PENDING`.
 
@@ -146,7 +148,24 @@ Owns the `org` schema (user `org_svc`, port 8082) and serves the Tenant admin ta
 | `GET /api/v1/hierarchy` | `{ levels, unused }`, levels from the top: Tenant Admin (n+2), Branch Manager (n+1), then the ordinary levels n..1. The first time a company asks, it is given the standard restaurant hierarchy (3 levels, 11 designations placed, 7 unused). |
 | `PUT /api/v1/hierarchy` | Replaces the whole hierarchy in one transaction. Branch Manager and Tenant Admin in the body are ignored (they are always placed on top). Rules, checked again on the server: Level 1 exists, levels run 1 to n with no gaps, every level has a name and at least one designation, each designation is known to the company and on exactly one level, and Branch Manager is not placed by hand. A failure is 400 with `errors` (`levels`, `level-<n>`, `designation-<name>`) and nothing changes. Whatever is not placed becomes unused. |
 
+`GET /api/v1/hierarchy` also returns `employeeCounts` (designation name to number of employees), and `GET /api/v1/hierarchy/eligible` returns `{ groups, unusedCount }`: the designations that can be given to an employee, by level, highest first.
+
 Tables: `org.hierarchy_levels` and `org.designations` (a designation keeps its id when it moves, which Employees will rely on).
+
+**Employees** (the people at each branch):
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/employees?search=&branchId=&designation=&level=&status=&sort=&direction=&page=&pageSize=` | A page of employees. `branchId`, `designation`, `level`, `status` default to `All`. `sort`: `name`, `level`, `lastActive` (with `direction`); without a sort the newest come first. Returns `items`, `total`, `pageCount`, `counts` (follow the branch only, like the chips) and `needsDesignation` (people whose designation is no longer in the hierarchy; flagged, never changed). |
+| `GET /api/v1/employees/{id}` and `/profile` | One employee, and the profile drawer (complaints and SLA figure come from the ticket service later, so they are empty for now). |
+| `POST /api/v1/employees` | Add. Body: `name`, `email`, `designation` (a name from the hierarchy), `branchId`, optional `status`, or `branchManager: true` instead of a designation. 400 `errors` per field, 409 `errors.email` (taken, any letter case), 409 `errors.branchManager` (the branch already has one). |
+| `PATCH /api/v1/employees/{id}` | Change any of `name`, `email`, `designation`, `branchId`, `status`. `designation: "Branch Manager"` makes them manager of the branch; if it has one, send `replaceManager: true` and `previousManagerDesignation` (what the replaced manager becomes). Editing a manager without a designation keeps them manager. Giving a manager an ordinary designation steps them down and leaves the branch Unassigned. |
+| `DELETE /api/v1/employees/{id}` | Remove (the row is kept, marked removed, so history stays; the email can be used again). A removed manager leaves the branch Unassigned. |
+| `GET /api/v1/branch-options` | Branches with their manager's name, for the Branch dropdown. |
+
+A person's **level is never stored**: it follows their designation (Branch Manager is level n+1), so it changes when the hierarchy changes. One Branch Manager per branch and one email per company are also enforced by the database. The Branches API now returns real `staffCount` and the manager's employee record.
+
+**Sign-in accounts for employees.** Adding, editing or removing an employee also asks tenant-service (which owns Asgardeo and the users table) to create, update or delete their account, passing on the administrator's own token (`EmployeeAccountClient`). If tenant-service refuses or is down, the employee is not added, changed or removed, so the two never disagree. A Branch Manager gets the `BRANCH_MANAGER` role, everyone else `STAFF`; a changed email is a new sign-in and is invited again. Employees added before this existed get their account the next time their name, email or manager status changes. Not done: switching the account off when an employee is set to Inactive, and last-active tracking. The Branch Manager area (`/branch`) keeps its sample data.
 
 Run it (after `docker compose up -d`, and with tenant-service running):
 

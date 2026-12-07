@@ -47,6 +47,10 @@ public class TenantUser {
 
 	private String phone;
 
+	/** The employee record (in org-service) this account belongs to. Null for administrators. */
+	@Column(name = "employee_id")
+	private UUID employeeId;
+
 	@Column(name = "email_verified_at")
 	private Instant emailVerifiedAt;
 
@@ -69,6 +73,33 @@ public class TenantUser {
 		this.role = role;
 		this.status = status;
 		this.createdAt = createdAt;
+	}
+
+	/** The account of an employee: signs in like anyone else, but their email is only confirmed when they accept the invite. */
+	public static TenantUser forEmployee(UUID id, String asgardeoSub, UUID tenantId, UUID employeeId, String email,
+			String fullName, UserRole role, Instant createdAt) {
+		TenantUser user = new TenantUser(id, asgardeoSub, tenantId, email, fullName, role, UserStatus.ACTIVE, createdAt);
+		user.employeeId = employeeId;
+		return user;
+	}
+
+	public UUID getEmployeeId() {
+		return this.employeeId;
+	}
+
+	public void changeRole(UserRole role) {
+		this.role = role;
+	}
+
+	public void changeName(String fullName) {
+		this.fullName = fullName;
+	}
+
+	/** The person now signs in as someone else (their email changed), so the new login has not been confirmed yet. */
+	public void changeIdentity(String asgardeoSub, String email) {
+		this.asgardeoSub = asgardeoSub;
+		this.email = email;
+		this.emailVerifiedAt = null;
 	}
 
 	public UUID getId() {

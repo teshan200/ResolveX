@@ -177,6 +177,31 @@ class AsgardeoUserClientTests {
 		assertThatCode(() -> this.client.deleteUser("gone")).doesNotThrowAnyException();
 	}
 
+	@Test
+	void setsAPasswordWithAScimPatch() {
+		this.server.expect(requestTo(BASE_URL + "/scim2/Users/asgardeo-user-1"))
+			.andExpect(method(HttpMethod.PATCH))
+			.andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer machine-token"))
+			.andExpect(jsonPath("$.schemas[0]").value("urn:ietf:params:scim:api:messages:2.0:PatchOp"))
+			.andExpect(jsonPath("$.Operations[0].op").value("replace"))
+			.andExpect(jsonPath("$.Operations[0].value.password").value("NewStr0ngPass"))
+			.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+		this.client.setPassword("asgardeo-user-1", "NewStr0ngPass");
+
+		this.server.verify();
+	}
+
+	@Test
+	void aRefusedPasswordCarriesTheProvidersExplanation() {
+		this.server.expect(requestTo(BASE_URL + "/scim2/Users/asgardeo-user-1"))
+			.andRespond(withStatus(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON)
+				.body("{\"detail\":\"Password pattern policy violated\"}"));
+
+		assertThatThrownBy(() -> this.client.setPassword("asgardeo-user-1", "weak"))
+			.isInstanceOf(IdentityRejectedException.class);
+	}
+
 	private NewIdentityUser newUser() {
 		return new NewIdentityUser("marcus@spicegarden.lk", "Str0ngPass", "Marcus", "Vance", "+94771234567",
 				this.tenantId);
