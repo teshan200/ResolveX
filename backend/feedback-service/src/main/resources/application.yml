@@ -1,0 +1,40 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: feedback-service
+  config:
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/resolvex?currentSchema=feedback}
+    username: ${DB_USER:feedback_svc}
+    password: ${DB_PASSWORD:feedback_dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    schemas: feedback
+    default-schema: feedback
+    create-schemas: false
+
+resolvex:
+  asgardeo:
+    issuer: https://api.asgardeo.io/t/${ASGARDEO_ORG:org641gf}/oauth2/token
+    jwks-uri: https://api.asgardeo.io/t/${ASGARDEO_ORG:org641gf}/oauth2/jwks
+    audiences:
+      - ${ASGARDEO_SPA_CLIENT_ID:fj7BWNnOZdyxilWlSF16rxAdfQca}
+      - ${ASGARDEO_WEB_CLIENT_ID:86JnuJFzxkPySWc7CqgPBtiAp54a}
+  tenant-service:
+    # feedback-service never reads the tenant database. It asks tenant-service who the caller is.
+    base-url: ${TENANT_SERVICE_URL:http://localhost:8081}
+    cache-ttl: 60s
+  cors:
+    allowed-origins: http://localhost:5173,http://localhost:5174
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
