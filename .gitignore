@@ -47,10 +47,11 @@ lerna-debug.log*
 .vite/
 .turbo/
 
-# Backend (update once the stack is chosen)
+# Backend (Java / Spring Boot / Maven)
 backend/node_modules/
 backend/dist/
-backend/target/
+backend/**/target/
+backend/**/HELP.md
 backend/__pycache__/
 backend/.venv/
 *.pyc

@@ -1,3 +1,187 @@
 # ResolveX Backend
 
-Planned: Java Spring Boot microservices, Spring Cloud Gateway, Ballerina SLA workflows, PostgreSQL.
+Java microservices behind a Spring Cloud Gateway, with one PostgreSQL database shared by all services (one schema per service). Identity is handled by Asgardeo (WSO2).
+
+## Stack and versions
+
+| Part | Choice |
+|---|---|
+| Java | 21 (Temurin) |
+| Framework | Spring Boot 4.1.x, Maven |
+| Database | PostgreSQL 16, Flyway migrations |
+| Identity | Asgardeo (sign-in, Google login, tokens) |
+| Gateway | Spring Cloud Gateway (matching Spring Cloud release for Spring Boot 4) |
+| Later | Ballerina SLA workflows, WebSockets, Spring AI with TypeSafe, SMTP, PayHere sandbox |
+
+Use the same Java and Spring Boot version in every service.
+
+## Layout and ports
+
+```
+backend/
+  docker-compose.yml        PostgreSQL for local development
+  db/init/                  one SQL file per service: its schema and database user
+  tenant-service/           registration, tenants, tenant users (port 8081)
+  org-service/              branches, employees, hierarchy for the tenant dashboard (port 8082)
+  gateway/                  planned (port 8080)
+```
+
+Services use ports 8081 onward. The front ends will call the gateway on 8080.
+
+## Run locally
+
+Start Docker Desktop, then:
+
+```bash
+cd backend
+docker compose up -d
+cd tenant-service
+mvn spring-boot:run
+```
+
+Check `http://localhost:8081/actuator/health`. It should report `UP`.
+
+Run the tests (the database container must be running):
+
+```bash
+mvn verify
+```
+
+Stop the database with `docker compose stop`. `docker compose down -v` also deletes the data. Init scripts in `db/init/` run only when the data volume is created, so after adding one run `docker compose down -v` and start again.
+
+## Database rules
+
+- One database, `resolvex`. Each service owns one schema (for example `tenant`) and connects as its own user (`tenant_svc`) that can only use that schema.
+- Each service runs its own Flyway migrations inside its own schema. Never edit a migration that has already run; add a new `V<n>__description.sql`.
+- No queries or foreign keys across schemas. A service stores another service's id as a plain value and asks that service for details.
+- Every tenant-owned table has a `tenant_id` column.
+- The local passwords in `docker-compose.yml` and `application.yml` are for development only.
+- Settings and secrets can be overridden with a `.env` file. Copy `backend/.env.example` (database container) and `backend/tenant-service/.env.example` (service) to `.env` next to it and edit. `.env` files are git-ignored; only the `.env.example` files are committed. Real secrets such as Asgardeo client secrets go only in `.env` or the environment, never in Git. The service user's password is created in `db/init/01-schemas.sql`, so change it there as well if you change `DB_PASSWORD`.
+
+## Authentication (Asgardeo)
+
+Sign-in, Google login and tokens are handled by Asgardeo (organization `org641gf`, front-end application "Resolve X"). The service is an OAuth2 resource server:
+
+- Every request except `/actuator/health` and `/actuator/info` needs `Authorization: Bearer <access token>`.
+- The token is a JWT. Its signature is checked with Asgardeo's published keys, and its issuer, expiry and audience (the front-end application's client id) must be valid. Otherwise the answer is 401 in the shared error shape.
+- **The tenant and role are never taken from the token or the request.** The token only proves who the person is (its `sub`). The service looks that user up in `tenant_users` and reads the tenant and role from our own database. Asgardeo's attribute settings (read-only and so on) only affect its screens, so a `tenant_id` claim is ignored on purpose.
+- A user with no record yet (for example someone who just signed in with Google) is signed in but not registered, and has no roles. A disabled user, or a user of a pending or suspended tenant, also has no roles.
+
+`GET /api/v1/me` returns the caller: `subject`, `email`, `name`, `registered`, `enabled`, `role` and `tenant` (`id`, `name`, `status`, or `null` when not registered).
+
+### Asgardeo console setup (what must be set for sign-in to work)
+
+Three applications exist in the organization. Their settings matter; sign-in fails in specific ways if one is wrong.
+
+| Application | Type | Used for |
+|---|---|---|
+| **ResolveX Web** | Standard-Based, OpenID Connect | Our own login page (email and password through app-native authentication) and the Google redirect. The front end uses its client id. |
+| **Resolve X** | Single-Page Application | The earlier hosted sign-in page. Still accepted as an audience; no longer used by the front end. |
+| **ResolveX Backend** | Machine-to-machine | The service creates and deletes users with it (SCIM). Its secret is only in `.env`. |
+
+Settings on **ResolveX Web**:
+
+- **Protocol tab:** allowed grant type `Code`, public client with PKCE, authorized redirect URLs `http://localhost:5174/auth/callback` and `http://localhost:5174/login`, allowed origin `http://localhost:5174`.
+- **Protocol tab, Access Token, token type: JWT.** With `Opaque` (the default for this application type) the service answers 401 with `Malformed token`, because it can only verify signed JWTs.
+- **Advanced tab:** "Enable app-native authentication API" on. The Single-Page Application type does not offer this option.
+- **Sign-in Method tab:** Username & Password, and Google, in the flow.
+
+Tokens from this application have the header type `at+jwt`, which the validators accept on purpose (see `AsgardeoJwtValidators`). Users created by registration can sign in with their plain email address.
+
+**ResolveX Backend** needs the create and delete user scopes on the SCIM2 Users API. All calls to Asgardeo use HTTP/1.1 with timeouts (`IdentityConfig`), because on some networks HTTP/2 connections to Asgardeo are closed before an answer arrives ("EOF reached while reading").
+
+Settings are in `application.yml` and can be overridden in `.env`: `ASGARDEO_ORG`, `ASGARDEO_SPA_CLIENT_ID`, `ASGARDEO_WEB_CLIENT_ID` (a token is accepted when its audience is one of these two apps), and the machine-to-machine `ASGARDEO_M2M_CLIENT_ID` / `ASGARDEO_M2M_CLIENT_SECRET` (secret, only in `.env`). CORS allows the front ends on `http://localhost:5173` and `http://localhost:5174` (`resolvex.cors.allowed-origins`).
+
+## Tenant registration
+
+`POST /api/v1/tenants/register` is public (no token). Body: `companyName`, `adminName`, `phone`, `email`, `password`, `acceptTerms` (must be `true`). Every rule is checked on the server; the front end only shows the messages it gets back.
+
+| Result | When |
+|---|---|
+| 201 `{ tenantId, email }` | The tenant (status `PENDING`) and its first admin (`TENANT_ADMIN`) were created |
+| 400 `errors` per field | A field is invalid, or Asgardeo refused the password (`errors.password`) |
+| 409 `errors.email` | The email is already registered (here or in Asgardeo) |
+| 503 | Asgardeo could not be reached or is misconfigured. Nothing is saved |
+
+How it works: the user is created in Asgardeo first (SCIM API, authenticated as the machine application, with the token cached), then the tenant and the local user record are saved in one database transaction. If that save fails, the Asgardeo user is deleted again, so no half-finished registration is left behind. A new tenant stays `PENDING` until it is activated; email verification and activation come in a later step. The password goes only to Asgardeo and is never stored or logged here.
+
+Found with a live call: Asgardeo refuses a plain user name ("User store is read only") and only accepts one with the user store prefix, so the service sends `DEFAULT/<email>` (setting `resolvex.asgardeo.api.user-store-domain`).
+
+The machine application "ResolveX Backend" needs these scopes on the **SCIM2 Users API (`/scim2/Users`)**: `internal_user_mgt_create`, `internal_user_mgt_delete` and `internal_user_mgt_update`. The delete scope undoes a failed registration and removes an employee's account; the **update** scope (new) lets an invited employee choose their password. Authorize it in the Asgardeo console (API Authorization, SCIM2 Users, add the scope to the machine application) before using employee invitations.
+
+**Employee accounts and invitations (tenant-service).** `PUT /api/v1/employee-accounts/{employeeId}` (body `name`, `email`, `role` = `BRANCH_MANAGER` or `STAFF`), `DELETE /api/v1/employee-accounts/{employeeId}` and `POST /api/v1/employee-accounts/{employeeId}/invitation` (send the link again) are for tenant administrators only; the company always comes from their token. A new account is created at Asgardeo with a long random placeholder password that nobody sees, and an invitation is issued. For now the invitation link is **written to the tenant-service log** (`EMPLOYEE INVITE: ... Set-password link`) instead of being emailed (`LoggingInvitationSender`; replace it with a real sender before going live, and keep that log private because the link lets its holder set the password). The link opens the web app's "Set a new password" page (`/reset-password?token=...`), which calls the public `POST /api/v1/invitations/accept` (`token`, `password`): it sets the password at Asgardeo, confirms the email, and the link cannot be used again. Links expire after 7 days (`resolvex.invitation.ttl`). Table `user_invitations` stores only a hash of each token. Its client id and secret go in `.env` as `ASGARDEO_M2M_CLIENT_ID` and `ASGARDEO_M2M_CLIENT_SECRET`.
+
+## Email verification
+
+After registration the new admin gets an email with a link, and using it activates the tenant (`PENDING` to `ACTIVE`). The link is `<FRONTEND_BASE_URL>/verify-email/confirm?token=<token>`; the web app needs a page at that path that calls the endpoint below with the token from the address bar.
+
+| Endpoint (public) | Result |
+|---|---|
+| `POST /api/v1/tenants/verify-email` `{ token }` | 200 `{ tenantId, email, status }`. 400 with `errors.token` if the link is unknown, expired or replaced. Using the same link twice is harmless (same 200) |
+| `POST /api/v1/tenants/resend-verification` `{ email }` | Always 202, whether or not an email was sent, so it cannot be used to find out who is registered. A new link is sent only for a `PENDING` tenant and only after the cooldown (45 seconds, matching the Resend button) |
+
+Details: the token is 256 random bits, only its SHA-256 hash is stored, a link works for 24 hours, and a resend invalidates the earlier link. A suspended tenant is not reactivated by a link. If the email cannot be sent, registration still succeeds and the user can press Resend.
+
+**Mail modes** (`MAIL_MODE`):
+- `log` (default, development only): no email is sent; the link is written to the service log as `DEVELOPMENT MODE ... Verification link: ...`. Never use this in production, because the link activates the tenant.
+- `smtp`: sends a real email. Also set `MAIL_FROM` and the standard Spring settings through the environment or `.env`: `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD`, and (for most providers) `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true` and `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true`.
+
+## org-service (branches, employees, hierarchy)
+
+Owns the `org` schema (user `org_svc`, port 8082) and serves the Tenant admin tabs Branches, Employees and Hierarchy. **Built so far: Branches, Hierarchy and Employees.**
+
+**Who may call:** only an onboarded tenant administrator (an active `TENANT_ADMIN` of an active, email-verified tenant). Everyone else gets 403: branch managers, staff, someone who signed in but has no company, and an admin whose tenant is still `PENDING`.
+
+**How it knows the tenant:** it checks the Asgardeo token itself (same rules as tenant-service), then asks tenant-service `GET /api/v1/me` with that token and uses the `tenant.id` and `role` it answers. It never reads the `tenant` schema. The answer is reused for 60 seconds (`resolvex.tenant-service.cache-ttl`), so a role change takes effect within a minute. If tenant-service cannot answer, org-service answers 503 (not 401). Every query is limited to the caller's tenant; another company's branch gives 404.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/branches?search=&status=&manager=&page=&pageSize=` | A page of branches plus the chip counts. `status`: `All`, `Active`, `Inactive`, `No manager`. `manager`: `any`, `assigned`, `none`, or an employee id. Page numbers start at 1. |
+| `GET /api/v1/branches/{id}` | One branch with the detail figures. QR codes, open complaints and SLA breach rate belong to other services, so they are 0 / null for now. |
+| `POST /api/v1/branches` | Add. Body: `name`, `address`, `phone`, `email`, optional `status` (`Active` or `Inactive`). 201 with the branch, 400 with `errors` per field, 409 `errors.name` if the name is used (any letter case). |
+| `PATCH /api/v1/branches/{id}` | Change any of the same fields (also used to activate or deactivate). |
+
+**Hierarchy** (a company's levels and the designations on them):
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/hierarchy` | `{ levels, unused }`, levels from the top: Tenant Admin (n+2), Branch Manager (n+1), then the ordinary levels n..1. The first time a company asks, it is given the standard restaurant hierarchy (3 levels, 11 designations placed, 7 unused). |
+| `PUT /api/v1/hierarchy` | Replaces the whole hierarchy in one transaction. Branch Manager and Tenant Admin in the body are ignored (they are always placed on top). Rules, checked again on the server: Level 1 exists, levels run 1 to n with no gaps, every level has a name and at least one designation, each designation is known to the company and on exactly one level, and Branch Manager is not placed by hand. A failure is 400 with `errors` (`levels`, `level-<n>`, `designation-<name>`) and nothing changes. Whatever is not placed becomes unused. |
+
+`GET /api/v1/hierarchy` also returns `employeeCounts` (designation name to number of employees), and `GET /api/v1/hierarchy/eligible` returns `{ groups, unusedCount }`: the designations that can be given to an employee, by level, highest first.
+
+Tables: `org.hierarchy_levels` and `org.designations` (a designation keeps its id when it moves, which Employees will rely on).
+
+**Employees** (the people at each branch):
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/employees?search=&branchId=&designation=&level=&status=&sort=&direction=&page=&pageSize=` | A page of employees. `branchId`, `designation`, `level`, `status` default to `All`. `sort`: `name`, `level`, `lastActive` (with `direction`); without a sort the newest come first. Returns `items`, `total`, `pageCount`, `counts` (follow the branch only, like the chips) and `needsDesignation` (people whose designation is no longer in the hierarchy; flagged, never changed). |
+| `GET /api/v1/employees/{id}` and `/profile` | One employee, and the profile drawer (complaints and SLA figure come from the ticket service later, so they are empty for now). |
+| `POST /api/v1/employees` | Add. Body: `name`, `email`, `designation` (a name from the hierarchy), `branchId`, optional `status`, or `branchManager: true` instead of a designation. 400 `errors` per field, 409 `errors.email` (taken, any letter case), 409 `errors.branchManager` (the branch already has one). |
+| `PATCH /api/v1/employees/{id}` | Change any of `name`, `email`, `designation`, `branchId`, `status`. `designation: "Branch Manager"` makes them manager of the branch; if it has one, send `replaceManager: true` and `previousManagerDesignation` (what the replaced manager becomes). Editing a manager without a designation keeps them manager. Giving a manager an ordinary designation steps them down and leaves the branch Unassigned. |
+| `DELETE /api/v1/employees/{id}` | Remove (the row is kept, marked removed, so history stays; the email can be used again). A removed manager leaves the branch Unassigned. |
+| `GET /api/v1/branch-options` | Branches with their manager's name, for the Branch dropdown. |
+
+A person's **level is never stored**: it follows their designation (Branch Manager is level n+1), so it changes when the hierarchy changes. One Branch Manager per branch and one email per company are also enforced by the database. The Branches API now returns real `staffCount` and the manager's employee record.
+
+**Sign-in accounts for employees.** Adding, editing or removing an employee also asks tenant-service (which owns Asgardeo and the users table) to create, update or delete their account, passing on the administrator's own token (`EmployeeAccountClient`). If tenant-service refuses or is down, the employee is not added, changed or removed, so the two never disagree. A Branch Manager gets the `BRANCH_MANAGER` role, everyone else `STAFF`; a changed email is a new sign-in and is invited again. Employees added before this existed get their account the next time their name, email or manager status changes. Not done: switching the account off when an employee is set to Inactive, and last-active tracking. The Branch Manager area (`/branch`) keeps its sample data.
+
+Run it (after `docker compose up -d`, and with tenant-service running):
+
+```bash
+cd backend/org-service
+mvn spring-boot:run
+```
+
+The database schema comes from `db/init/02-org.sql`. On a data volume that already exists, apply it once by hand: `docker exec -i resolvex-postgres psql -U resolvex -d resolvex < db/init/02-org.sql`. Settings and `.env` work as for tenant-service (`org-service/.env.example`).
+
+## Conventions
+
+- **API:** `/api/v1/...`, JSON.
+- **Errors:** every service returns the same shape, `{ "status", "message", "errors" }`, where `errors` maps field names to messages. Status codes: 400 validation, 401 not signed in, 403 not allowed, 404 not found, 409 conflict (for example a duplicate), 429 too many requests.
+- **Validation:** done on the server, never trusted from the front end. Format rules in request objects, business rules in services, constraints in the database.
+- **Tenant:** taken from the verified token (`tenant_id` claim), never from the request body or URL.
+- **Roles:** `SUPER_ADMIN`, `TENANT_ADMIN`, `BRANCH_MANAGER`, `STAFF`.
+- **Logging:** never log passwords, tokens or other secrets.
+- **Packages:** `com.resolvex.<service>`, with `controller`, `service`, `repository`, request/response objects and `common`.
