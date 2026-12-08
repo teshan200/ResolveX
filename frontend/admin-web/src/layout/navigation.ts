@@ -9,7 +9,6 @@ import {
   History,
   Layers,
   LayoutDashboard,
-  Mail,
   Network,
   QrCode,
   Settings,
@@ -62,6 +61,12 @@ export const superAdminArea: NavArea = {
           icon: LayoutDashboard,
           crumb: ['Platform', 'Overview'],
         },
+        {
+          label: 'Analytics',
+          path: 'analytics',
+          icon: ChartColumn,
+          crumb: ['Platform', 'Analytics'],
+        },
       ],
     },
     {
@@ -93,12 +98,6 @@ export const superAdminArea: NavArea = {
           crumb: ['Platform', 'Audit log'],
         },
         { label: 'Admin users', path: 'admin-users', icon: Users, crumb: ['Platform', 'Admin users'] },
-      ],
-    },
-    {
-      heading: 'System',
-      items: [
-        { label: 'Settings', path: 'settings', icon: Settings, crumb: ['System', 'Settings'] },
       ],
     },
   ],
@@ -181,19 +180,6 @@ export const tenantAdminArea: NavArea = {
           icon: Timer,
           crumb: ['Configuration', 'SLA policies'],
         },
-        // Built by the SLA engine feature; not part of the Figma sidebar.
-        {
-          label: 'SLA monitoring',
-          path: 'sla-monitoring',
-          icon: Activity,
-          crumb: ['Configuration', 'SLA monitoring'],
-        },
-        {
-          label: 'Email delivery',
-          path: 'email-delivery',
-          icon: Mail,
-          crumb: ['Configuration', 'Email delivery'],
-        },
         {
           label: 'Billing & plan',
           path: 'billing',
@@ -218,7 +204,6 @@ export const tenantAdminArea: NavArea = {
           crumb: ['Insights', 'Analytics'],
         },
         { label: 'Reports', path: 'reports', icon: FileText, crumb: ['Insights', 'Reports'] },
-        { label: 'Audit log', path: 'audit-log', icon: History, crumb: ['Insights', 'Audit log'] },
       ],
     },
   ],
@@ -304,7 +289,6 @@ export const branchManagerArea: NavArea = {
           icon: ChartColumn,
           crumb: ['Insights', 'Branch analytics'],
         },
-        { label: 'Reports', path: 'reports', icon: FileText, crumb: ['Insights', 'Reports'] },
       ],
     },
   ],
