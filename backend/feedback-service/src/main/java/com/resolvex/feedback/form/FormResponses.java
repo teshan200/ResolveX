@@ -39,4 +39,11 @@ final class FormResponses {
 			Instant createdAt, Instant updatedAt) {
 	}
 
+	/**
+	 * What a customer's form page receives: only the live version, with nothing about the tenant, drafts or older
+	 * versions. {@code versionId} tells a submission which questions it answered.
+	 */
+	record PublicForm(String id, String versionId, int version, String name, List<FormQuestion> questions) {
+	}
+
 }

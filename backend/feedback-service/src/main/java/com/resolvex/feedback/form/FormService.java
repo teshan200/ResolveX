@@ -22,6 +22,7 @@ import com.resolvex.feedback.form.FormResponses.Counts;
 import com.resolvex.feedback.form.FormResponses.FormDetail;
 import com.resolvex.feedback.form.FormResponses.FormList;
 import com.resolvex.feedback.form.FormResponses.FormRow;
+import com.resolvex.feedback.form.FormResponses.PublicForm;
 import com.resolvex.feedback.form.FormResponses.VersionView;
 
 /**
@@ -32,6 +33,8 @@ import com.resolvex.feedback.form.FormResponses.VersionView;
 public class FormService {
 
 	static final String NOT_FOUND = "Form not found";
+
+	static final String NOT_AVAILABLE = "This form is not available";
 
 	static final String DEFAULT_NAME = "Untitled form";
 
@@ -159,6 +162,41 @@ public class FormService {
 		form.touch(now);
 		flush();
 		return detail(form);
+	}
+
+	/**
+	 * Activates or deactivates a form. An inactive form keeps all its versions and can still be edited, but customers
+	 * can no longer open it. Setting the status it already has changes nothing.
+	 */
+	@Transactional
+	public FormDetail changeStatus(UUID tenantId, String id, FormRequests.ChangeStatus request) {
+		FeedbackForm form = find(tenantId, id);
+		if (request == null || request.active() == null) {
+			throw ApiException.badRequest("Validation failed", Map.of("active", "Choose active or inactive"));
+		}
+		FormStatus wanted = request.active() ? FormStatus.ACTIVE : FormStatus.INACTIVE;
+		if (form.getStatus() != wanted) {
+			form.changeStatus(wanted, this.clock.instant());
+			this.forms.flush();
+		}
+		return detail(form);
+	}
+
+	/**
+	 * The live version of a form, for the customer's form page. No tenant check (the form id is in the QR link), so a
+	 * form that is inactive, never published or unknown all answer the same 404.
+	 */
+	@Transactional(readOnly = true)
+	public PublicForm publicForm(String id) {
+		UUID formId = parse(id);
+		FeedbackForm form = (formId == null) ? null : this.forms.findById(formId).orElse(null);
+		if (form == null || form.getStatus() != FormStatus.ACTIVE) {
+			throw ApiException.notFound(NOT_AVAILABLE);
+		}
+		FormVersion live = this.versions.findByFormIdAndState(form.getId(), VersionState.PUBLISHED)
+			.orElseThrow(() -> ApiException.notFound(NOT_AVAILABLE));
+		return new PublicForm(form.getId().toString(), live.getId().toString(), live.getNumber(), live.getName(),
+				live.getQuestions());
 	}
 
 	private void flush() {

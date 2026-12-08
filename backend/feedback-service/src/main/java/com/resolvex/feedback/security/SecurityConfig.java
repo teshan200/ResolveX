@@ -30,6 +30,8 @@ public class SecurityConfig {
 			.sessionManagement((sessions) -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests((requests) -> requests
 				.requestMatchers("/actuator/health/**", "/actuator/health", "/actuator/info").permitAll()
+				// Customers open a form from its QR link without signing in; they may only read it.
+				.requestMatchers(HttpMethod.GET, "/public/v1/**").permitAll()
 				// Only an onboarded (verified, active) tenant administrator may use the tenant dashboard API.
 				.requestMatchers("/api/v1/**").hasRole("TENANT_ADMIN")
 				.anyRequest().denyAll())

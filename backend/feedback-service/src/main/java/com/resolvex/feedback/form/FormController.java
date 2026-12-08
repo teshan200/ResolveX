@@ -57,4 +57,11 @@ class FormController {
 		return this.service.publish(caller.tenantId(), id);
 	}
 
+	/** Activate or deactivate: {@code {"active": false}}. */
+	@PutMapping("/{id}/status")
+	FormDetail changeStatus(@AuthenticationPrincipal Caller caller, @PathVariable String id,
+			@RequestBody(required = false) FormRequests.ChangeStatus request) {
+		return this.service.changeStatus(caller.tenantId(), id, request);
+	}
+
 }

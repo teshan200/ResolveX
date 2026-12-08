@@ -16,4 +16,8 @@ final class FormRequests {
 	record SaveDraft(String name, List<FormQuestion> questions) {
 	}
 
+	/** Activate ({@code true}) or deactivate ({@code false}) a form. Required. */
+	record ChangeStatus(Boolean active) {
+	}
+
 }
