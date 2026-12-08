@@ -12,4 +12,8 @@ final class FormRequests {
 	record Create(String name, List<FormQuestion> questions) {
 	}
 
+	/** Autosave: the whole draft, name and every question in order. Both are required. */
+	record SaveDraft(String name, List<FormQuestion> questions) {
+	}
+
 }

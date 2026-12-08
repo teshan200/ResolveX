@@ -5,6 +5,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -42,6 +43,18 @@ class FormController {
 	@ResponseStatus(HttpStatus.CREATED)
 	FormDetail create(@AuthenticationPrincipal Caller caller, @RequestBody(required = false) FormRequests.Create request) {
 		return this.service.create(caller.tenantId(), request);
+	}
+
+	/** Autosave from the builder. */
+	@PutMapping("/{id}/draft")
+	FormDetail saveDraft(@AuthenticationPrincipal Caller caller, @PathVariable String id,
+			@RequestBody(required = false) FormRequests.SaveDraft request) {
+		return this.service.saveDraft(caller.tenantId(), id, request);
+	}
+
+	@PostMapping("/{id}/publish")
+	FormDetail publish(@AuthenticationPrincipal Caller caller, @PathVariable String id) {
+		return this.service.publish(caller.tenantId(), id);
 	}
 
 }

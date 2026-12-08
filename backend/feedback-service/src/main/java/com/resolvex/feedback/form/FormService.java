@@ -13,6 +13,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +34,10 @@ public class FormService {
 	static final String NOT_FOUND = "Form not found";
 
 	static final String DEFAULT_NAME = "Untitled form";
+
+	static final String NO_DRAFT = "There are no unpublished changes to publish.";
+
+	static final String CHANGED_ELSEWHERE = "This form was changed somewhere else. Reload it and try again.";
 
 	static final String PUBLISHED = "Published";
 
@@ -103,6 +108,67 @@ public class FormService {
 		this.versions.save(FormVersion.draft(form.getId(), tenantId, 1, name, questions, now));
 		this.forms.flush();
 		return detail(form);
+	}
+
+	/**
+	 * Autosave: replaces the draft's name and questions. A form whose only version is live gets a new draft (the next
+	 * version number) holding the given content, so the live version never changes.
+	 */
+	@Transactional
+	public FormDetail saveDraft(UUID tenantId, String id, FormRequests.SaveDraft request) {
+		FeedbackForm form = find(tenantId, id);
+		String name = (request == null || request.name() == null) ? null : request.name().strip();
+		List<FormQuestion> questions = (request == null) ? null : request.questions();
+		QuestionRules.checkDraft(name, questions);
+
+		Instant now = this.clock.instant();
+		Optional<FormVersion> draft = this.versions.findByFormIdAndState(form.getId(), VersionState.DRAFT);
+		if (draft.isPresent()) {
+			draft.get().replaceContent(name, questions, now);
+		}
+		else {
+			int next = this.versions.findFirstByFormIdOrderByNumberDesc(form.getId())
+				.map((latest) -> latest.getNumber() + 1)
+				.orElse(1);
+			this.versions.save(FormVersion.draft(form.getId(), tenantId, next, name, questions, now));
+		}
+		form.touch(now);
+		flush();
+		return detail(form);
+	}
+
+	/**
+	 * Publishes the draft: it becomes the live version and the previous live version is retired. Everything a
+	 * customer will see must be complete ({@link QuestionRules#checkPublishable}).
+	 */
+	@Transactional
+	public FormDetail publish(UUID tenantId, String id) {
+		FeedbackForm form = find(tenantId, id);
+		FormVersion draft = this.versions.findByFormIdAndState(form.getId(), VersionState.DRAFT)
+			.orElseThrow(() -> ApiException.of(409, NO_DRAFT, Map.of()));
+		QuestionRules.checkPublishable(draft.getName(), draft.getQuestions());
+
+		Instant now = this.clock.instant();
+		Optional<FormVersion> live = this.versions.findByFormIdAndState(form.getId(), VersionState.PUBLISHED);
+		if (live.isPresent()) {
+			live.get().retire(now);
+			// Written before the draft goes live: the database allows only one live version per form at a time.
+			flush();
+		}
+		draft.publish(now);
+		form.touch(now);
+		flush();
+		return detail(form);
+	}
+
+	private void flush() {
+		try {
+			this.versions.flush();
+		}
+		catch (DataIntegrityViolationException ex) {
+			// Someone else saved or published this form at the same moment (two tabs, two admins).
+			throw ApiException.of(409, CHANGED_ELSEWHERE, Map.of());
+		}
 	}
 
 	FeedbackForm find(UUID tenantId, String id) {
