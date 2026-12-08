@@ -1,6 +1,8 @@
+import { dineInDraft } from '../features/tenant-admin/builder'
+import type { Question } from '../features/tenant-admin/builder'
 import { feedbackForms as sampleForms } from '../features/tenant-admin/mocks'
 import type { FormStatus } from '../features/tenant-admin/mocks'
-import { authedJson } from './api'
+import { ApiError, authedJson } from './api'
 
 // Feedback forms (feedback-service). No gateway exists yet, so the web app calls the service directly.
 export const FEEDBACK_API_URL = import.meta.env.VITE_FEEDBACK_API_URL ?? 'http://localhost:8083'
@@ -161,4 +163,139 @@ async function mockListForms({ status = 'All', search = '', sort = null }: FormF
       inactive: countOf('Inactive'),
     },
   }
+}
+
+// ---- Builder ----
+
+/** One version of a form. A published version never changes; only the draft is edited. */
+export interface FormVersion {
+  id: string
+  number: number
+  state: 'Draft' | 'Published' | 'Retired'
+  name: string
+  questions: Question[]
+  updatedAt: string
+  publishedAt: string | null
+}
+
+/** A form opened in the builder: the draft being edited and the live version customers see (either may be null). */
+export interface FormDetail {
+  id: string
+  status: FormStatus
+  active: boolean
+  draft: FormVersion | null
+  live: FormVersion | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface FormContent {
+  name: string
+  questions: Question[]
+}
+
+const formPath = (id: string) => `/api/v1/forms/${encodeURIComponent(id)}`
+
+/** A new form with an empty Draft v1 named "Untitled form". */
+export async function createForm(): Promise<FormDetail> {
+  if (useMock) return mockCreateForm()
+  return authedJson<FormDetail>(FEEDBACK_API_URL, 'POST', '/api/v1/forms', {})
+}
+
+export async function getForm(id: string): Promise<FormDetail> {
+  if (useMock) return mockGetForm(id)
+  return authedJson<FormDetail>(FEEDBACK_API_URL, 'GET', formPath(id))
+}
+
+/** Autosave. A form whose only version is live gets a new draft; the live version never changes. */
+export async function saveDraft(id: string, content: FormContent): Promise<FormDetail> {
+  if (useMock) return mockSaveDraft(id, content)
+  return authedJson<FormDetail>(FEEDBACK_API_URL, 'PUT', `${formPath(id)}/draft`, content)
+}
+
+/** The draft goes live and the previous live version is retired. A 400 carries field errors per question. */
+export async function publishForm(id: string): Promise<FormDetail> {
+  if (useMock) return mockPublish(id)
+  return authedJson<FormDetail>(FEEDBACK_API_URL, 'POST', `${formPath(id)}/publish`)
+}
+
+// ---- Builder sample data (VITE_FEEDBACK_MOCK=true): the "Guest feedback · Dine-in" v5 draft of the Figma frame ----
+
+const mockForms = new Map<string, FormDetail>()
+let mockNext = 1
+
+function mockVersion(number: number, state: FormVersion['state'], content: FormContent, at: Date): FormVersion {
+  const iso = at.toISOString()
+  return {
+    id: `mock-v${mockNext++}`,
+    number,
+    state,
+    name: content.name,
+    questions: structuredClone(content.questions),
+    updatedAt: iso,
+    publishedAt: state === 'Draft' ? null : iso,
+  }
+}
+
+function mockStore(): Map<string, FormDetail> {
+  if (mockForms.size === 0) {
+    const content = { name: 'Guest feedback · Dine-in', questions: dineInDraft }
+    const twoMinAgo = new Date(Date.now() - 2 * MINUTE)
+    mockForms.set('f4', {
+      id: 'f4',
+      status: 'Published',
+      active: true,
+      draft: mockVersion(5, 'Draft', content, twoMinAgo),
+      live: mockVersion(4, 'Published', content, new Date(Date.now() - 2 * DAY)),
+      createdAt: twoMinAgo.toISOString(),
+      updatedAt: twoMinAgo.toISOString(),
+    })
+  }
+  return mockForms
+}
+
+function mockFind(id: string): FormDetail {
+  const form = mockStore().get(id)
+  if (!form) throw new ApiError(404, 'Form not found')
+  return form
+}
+
+async function mockCreateForm(): Promise<FormDetail> {
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  const now = new Date()
+  const form: FormDetail = {
+    id: `mock-form-${mockNext++}`,
+    status: 'Draft',
+    active: true,
+    draft: mockVersion(1, 'Draft', { name: 'Untitled form', questions: [] }, now),
+    live: null,
+    createdAt: now.toISOString(),
+    updatedAt: now.toISOString(),
+  }
+  mockStore().set(form.id, form)
+  return structuredClone(form)
+}
+
+async function mockGetForm(id: string): Promise<FormDetail> {
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  return structuredClone(mockFind(id))
+}
+
+async function mockSaveDraft(id: string, content: FormContent): Promise<FormDetail> {
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  const form = mockFind(id)
+  const number = form.draft?.number ?? (form.live?.number ?? 0) + 1
+  form.draft = mockVersion(number, 'Draft', content, new Date())
+  form.updatedAt = form.draft.updatedAt
+  return structuredClone(form)
+}
+
+async function mockPublish(id: string): Promise<FormDetail> {
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  const form = mockFind(id)
+  if (!form.draft) throw new ApiError(409, 'There are no unpublished changes to publish.')
+  form.live = { ...form.draft, state: 'Published', publishedAt: new Date().toISOString() }
+  form.draft = null
+  if (form.active) form.status = 'Published'
+  return structuredClone(form)
 }
