@@ -27,7 +27,7 @@ import com.resolvex.feedback.identity.TenantServiceClient;
 
 /**
  * Who may call feedback-service, with the real security setup. Only the token check and the call to tenant-service
- * are replaced. There are no form endpoints yet, so a caller who gets past security sees the shared 404.
+ * are replaced.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -78,7 +78,7 @@ class SecurityRulesTests {
 	@Test
 	void aTenantAdminGetsPastSecurity() throws Exception {
 		callerIs(new Caller("admin-sub", "admin@spicegarden.lk", "Admin", TENANT, "TENANT_ADMIN", true));
-		send(get("/api/v1/forms")).andExpect(status().isNotFound()).andExpect(jsonPath("$.status").value(404));
+		send(get("/api/v1/forms")).andExpect(status().isOk()).andExpect(jsonPath("$.items").isArray());
 	}
 
 	@Test
