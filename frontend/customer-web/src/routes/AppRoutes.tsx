@@ -6,6 +6,7 @@ import { GuestFeedbackPage } from '../pages/GuestFeedbackPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { SubmissionSuccessPage } from '../pages/SubmissionSuccessPage'
 import { SurveyPage } from '../pages/SurveyPage'
+import { SurveyThankYouPage } from '../pages/SurveyThankYouPage'
 import { TrackCasePage } from '../pages/TrackCasePage'
 
 // Route table for the public feedback app. Screens that are not built yet fall back to a placeholder.
@@ -19,7 +20,7 @@ const screens: Array<{ path: string; title: string; element?: ReactElement }> = 
   { path: 'track', title: 'Track Your Case', element: <TrackCasePage /> },
   { path: 'track/:caseId', title: 'Case Detail', element: <CaseDetailPage /> },
   { path: 'survey/:caseId', title: 'Post-Resolution Survey', element: <SurveyPage /> },
-  { path: 'survey/:caseId/thanks', title: 'Survey Thank You' },
+  { path: 'survey/:caseId/thanks', title: 'Survey Thank You', element: <SurveyThankYouPage /> },
   { path: 'invalid-qr', title: 'Invalid QR' },
   { path: 'rate-limited', title: 'Rate Limited' },
   { path: 'already-submitted', title: 'Already Submitted' },
