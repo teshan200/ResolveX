@@ -177,6 +177,8 @@ mvn spring-boot:run
 
 The database schema comes from `db/init/02-org.sql`. On a data volume that already exists, apply it once by hand: `docker exec -i resolvex-postgres psql -U resolvex -d resolvex < db/init/02-org.sql`. Settings and `.env` work as for tenant-service (`org-service/.env.example`).
 
+**Branch manager lookup.** `GET /api/v1/my-branch` is the one endpoint a `BRANCH_MANAGER` may call here (everything else stays Tenant Admin only). It answers `{ id, name, status }` for the branch the caller manages, found from their sign-in email among the company's employees marked Branch Manager and not removed; 404 when there is none. Other services (feedback-service for QR codes) use it to learn the caller's branch.
+
 ## feedback-service (feedback forms)
 
 Owns the `feedback` schema (user `feedback_svc`, port 8083) and serves the Tenant admin tab Feedback forms and its form builder. Who may call and how it knows the tenant work exactly as in org-service (token check, then tenant-service `GET /api/v1/me`). Another company's form gives 404.
@@ -203,6 +205,29 @@ mvn spring-boot:run
 ```
 
 Java 21 is required. The schema user comes from `db/init/03-feedback.sql` (apply it by hand on an existing data volume, as for org-service); the tables are created by Flyway (`src/main/resources/db/migration`). Settings and `.env` work as for tenant-service (`feedback-service/.env.example`).
+
+### QR codes (feedback-service)
+
+A QR code opens one feedback form for one branch. **A Branch Manager generates it** for the branch they run; the **Tenant Admin** sees every code of the company and can preview, download, enable or disable them (the Tenant Admin does not generate). A code is never deleted: disabling keeps its scans and complaints.
+
+**Who may call.** `POST /api/v1/qr-codes` needs `BRANCH_MANAGER`. The other `/api/v1/qr-codes` endpoints accept `TENANT_ADMIN` and `BRANCH_MANAGER`; a Branch Manager only ever sees and changes the codes of their own branch (another branch's code answers 404). `STAFF` and everyone else get 403. The rest of `/api/v1/**` stays Tenant Admin only.
+
+**Which branch.** It is never sent by the web app. feedback-service asks org-service `GET /api/v1/my-branch` with the caller's own token. org-service finds the Branch Manager's employee record by their sign-in email within their company (a Branch Manager role also needs a matching, not removed, employee marked Branch Manager) and answers `{ id, name, status }`. No manager record gives 403 here; org-service down gives 503.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/qr-codes` | Branch Manager only. Body `{ name, formId }`. The form must belong to the company, be active and have a live version, else 400 `errors.formId`. A name is unique inside a branch (409 `errors.name`). 201 with the code and its picture. |
+| `GET /api/v1/qr-codes?search=&branchId=&formId=&status=&page=&pageSize=` | The list (`status`: `All`, `Enabled`, `Disabled`; default page size 8). Returns `items`, `total`, `pageCount` and `counts` (`all`, `enabled`, `disabled`) for everything the caller may see. |
+| `GET /api/v1/qr-codes/filters` | The branches and forms that have codes the caller can see, for the filter lists. |
+| `GET /api/v1/qr-codes/form-options` | The forms a code can be generated for. |
+| `GET /api/v1/qr-codes/{id}` | One code with `scanUrl` and `svg` (the picture drawn by the server, numbers only). |
+| `PUT /api/v1/qr-codes/{id}/status` | `{ "enabled": false }` disables, `{ "enabled": true }` enables. |
+| `GET /api/v1/qr-codes/{id}/image?format=png\|svg&size=768` | The picture to print or save, as a download. |
+| `GET /public/v1/qr/{code}` | **No sign-in.** What a customer's phone reads after scanning: the branch name and the live form (`formId`, `versionId`, `version`, `name`, `questions`), nothing about the company or who generated the code. A code that is unknown, disabled or tied to an inactive or unpublished form all give the same 404 "This QR code is not available". Each success is counted as a scan. |
+
+A readable id such as `QR-COL-0001` is made from the first three letters of the branch name and counts up per company. A code holds the address `<CUSTOMER_WEB_BASE_URL>/f/<public code>`; the public code is 128 random bits, so another code's link cannot be guessed. Settings in `application.yml` (override in `.env`): `ORG_SERVICE_URL` (default `http://localhost:8082`) and `CUSTOMER_WEB_BASE_URL` (default `http://localhost:5175`).
+
+**Data isolation.** Tables `qr_codes` and `qr_scans` (migration `V2__create_qr_codes.sql`) have `tenant_id` on every row and every query filters by it; the tenant comes only from the verified caller. The database itself also refuses a QR code that points at another company's form (the foreign key to `forms` includes `tenant_id`). The branch belongs to org-service, so `branch_id` is a plain value with no foreign key and no cross-schema query; `branch_name` is a copy taken when the code is generated.
 
 ## Conventions
 
