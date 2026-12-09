@@ -5,6 +5,7 @@ import { CaseDetailPage } from '../pages/CaseDetailPage'
 import { GuestFeedbackPage } from '../pages/GuestFeedbackPage'
 import { InvalidQrPage } from '../pages/InvalidQrPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
+import { RateLimitedPage } from '../pages/RateLimitedPage'
 import { SubmissionSuccessPage } from '../pages/SubmissionSuccessPage'
 import { SurveyPage } from '../pages/SurveyPage'
 import { SurveyThankYouPage } from '../pages/SurveyThankYouPage'
@@ -22,7 +23,7 @@ const screens: Array<{ path: string; title: string; element?: ReactElement }> = 
   { path: 'track/:caseId', title: 'Case Detail', element: <CaseDetailPage /> },
   { path: 'survey/:caseId', title: 'Post-Resolution Survey', element: <SurveyPage /> },
   { path: 'survey/:caseId/thanks', title: 'Survey Thank You', element: <SurveyThankYouPage /> },
-  { path: 'rate-limited', title: 'Rate Limited' },
+  { path: 'rate-limited', title: 'Rate Limited', element: <RateLimitedPage /> },
   { path: 'already-submitted', title: 'Already Submitted' },
   { path: 'survey-expired', title: 'Survey Link Expired' },
 ]
