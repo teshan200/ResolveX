@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { CustomerLayout } from '../layout/CustomerLayout'
 import { CaseDetailPage } from '../pages/CaseDetailPage'
 import { GuestFeedbackPage } from '../pages/GuestFeedbackPage'
+import { InvalidQrPage } from '../pages/InvalidQrPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { SubmissionSuccessPage } from '../pages/SubmissionSuccessPage'
 import { SurveyPage } from '../pages/SurveyPage'
@@ -21,7 +22,6 @@ const screens: Array<{ path: string; title: string; element?: ReactElement }> = 
   { path: 'track/:caseId', title: 'Case Detail', element: <CaseDetailPage /> },
   { path: 'survey/:caseId', title: 'Post-Resolution Survey', element: <SurveyPage /> },
   { path: 'survey/:caseId/thanks', title: 'Survey Thank You', element: <SurveyThankYouPage /> },
-  { path: 'invalid-qr', title: 'Invalid QR' },
   { path: 'rate-limited', title: 'Rate Limited' },
   { path: 'already-submitted', title: 'Already Submitted' },
   { path: 'survey-expired', title: 'Survey Link Expired' },
@@ -39,6 +39,10 @@ export function AppRoutes() {
             element={screen.element ?? <PlaceholderPage title={screen.title} />}
           />
         ))}
+      </Route>
+      {/* No restaurant is known here, so these use the plain ResolveX header. */}
+      <Route element={<CustomerLayout branded={false} />}>
+        <Route path="invalid-qr" element={<InvalidQrPage />} />
         <Route path="*" element={<Navigate to="/invalid-qr" replace />} />
       </Route>
     </Routes>
