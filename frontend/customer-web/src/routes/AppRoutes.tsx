@@ -7,6 +7,7 @@ import { InvalidQrPage } from '../pages/InvalidQrPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { RateLimitedPage } from '../pages/RateLimitedPage'
 import { SubmissionSuccessPage } from '../pages/SubmissionSuccessPage'
+import { SurveyExpiredPage } from '../pages/SurveyExpiredPage'
 import { SurveyPage } from '../pages/SurveyPage'
 import { SurveyThankYouPage } from '../pages/SurveyThankYouPage'
 import { TrackCasePage } from '../pages/TrackCasePage'
@@ -25,7 +26,7 @@ const screens: Array<{ path: string; title: string; element?: ReactElement }> = 
   { path: 'survey/:caseId/thanks', title: 'Survey Thank You', element: <SurveyThankYouPage /> },
   { path: 'rate-limited', title: 'Rate Limited', element: <RateLimitedPage /> },
   { path: 'already-submitted', title: 'Already Submitted' },
-  { path: 'survey-expired', title: 'Survey Link Expired' },
+  { path: 'survey-expired', title: 'Survey Link Expired', element: <SurveyExpiredPage /> },
 ]
 
 export function AppRoutes() {
