@@ -76,6 +76,7 @@ const builtPages: Record<string, ReactElement> = {
   '/branch/staff': <StaffWorkloadPage />,
   '/branch/tickets': <BranchTicketsPage />,
   '/branch/employees': <BranchEmployeesPage />,
+  '/branch/qr-codes': <QrCodesPage mode="branch" />,
   '/tenant/dashboard': <TenantDashboardPage />,
   '/tenant/feedback-forms': <FeedbackFormsPage />,
   '/tenant/qr-codes': <QrCodesPage />,

@@ -114,3 +114,26 @@ export async function authedJson<T>(
     error.errors ?? {},
   )
 }
+
+// Signed-in download of a file (for example a QR code picture). A plain <img src> cannot send the token, so the file
+// is fetched here and handed back as a Blob.
+export async function authedBlob(baseUrl: string, path: string): Promise<Blob> {
+  const session = loadSession()
+  if (!session) throw new ApiError(401, 'Your session has ended. Please sign in again.')
+
+  let response: Response
+  try {
+    response = await fetch(`${baseUrl}${path}`, { headers: { Authorization: `Bearer ${session.accessToken}` } })
+  } catch {
+    throw new ApiError(0, NETWORK_ERROR)
+  }
+  if (response.ok) return response.blob()
+
+  const data = (await readBody(response)) as { message?: string } | undefined
+  throw new ApiError(
+    response.status,
+    response.status === 401
+      ? 'Your session has ended. Please sign in again.'
+      : (data?.message ?? 'Something went wrong. Please try again.'),
+  )
+}
