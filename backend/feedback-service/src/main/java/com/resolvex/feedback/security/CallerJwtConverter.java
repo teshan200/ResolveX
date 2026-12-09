@@ -30,7 +30,7 @@ public class CallerJwtConverter implements Converter<Jwt, AbstractAuthentication
 		Caller caller = this.tenantService.whoIs(jwt.getSubject(), jwt.getTokenValue());
 		List<SimpleGrantedAuthority> authorities = caller.isTenantAdmin()
 				? List.of(new SimpleGrantedAuthority("ROLE_TENANT_ADMIN"))
-				: List.of();
+				: caller.isBranchManager() ? List.of(new SimpleGrantedAuthority("ROLE_BRANCH_MANAGER")) : List.of();
 		return new FeedbackAuthenticationToken(jwt, caller, authorities);
 	}
 

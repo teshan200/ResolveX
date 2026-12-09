@@ -32,7 +32,11 @@ public class SecurityConfig {
 				.requestMatchers("/actuator/health/**", "/actuator/health", "/actuator/info").permitAll()
 				// Customers open a form from its QR link without signing in; they may only read it.
 				.requestMatchers(HttpMethod.GET, "/public/v1/**").permitAll()
-				// Only an onboarded (verified, active) tenant administrator may use the tenant dashboard API.
+				// QR codes: only a branch manager generates one; tenant administrators and branch managers read and
+				// enable or disable them (a branch manager only for their own branch, checked in QrService).
+				.requestMatchers(HttpMethod.POST, "/api/v1/qr-codes").hasRole("BRANCH_MANAGER")
+				.requestMatchers("/api/v1/qr-codes", "/api/v1/qr-codes/**").hasAnyRole("TENANT_ADMIN", "BRANCH_MANAGER")
+				// Everything else is for an onboarded (verified, active) tenant administrator only.
 				.requestMatchers("/api/v1/**").hasRole("TENANT_ADMIN")
 				.anyRequest().denyAll())
 			.exceptionHandling((errors) -> errors
