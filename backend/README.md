@@ -23,6 +23,7 @@ backend/
   db/init/                  one SQL file per service: its schema and database user
   tenant-service/           registration, tenants, tenant users (port 8081)
   org-service/              branches, employees, hierarchy for the tenant dashboard (port 8082)
+  feedback-service/         feedback forms and their versions (port 8083)
   gateway/                  planned (port 8080)
 ```
 
@@ -175,6 +176,33 @@ mvn spring-boot:run
 ```
 
 The database schema comes from `db/init/02-org.sql`. On a data volume that already exists, apply it once by hand: `docker exec -i resolvex-postgres psql -U resolvex -d resolvex < db/init/02-org.sql`. Settings and `.env` work as for tenant-service (`org-service/.env.example`).
+
+## feedback-service (feedback forms)
+
+Owns the `feedback` schema (user `feedback_svc`, port 8083) and serves the Tenant admin tab Feedback forms and its form builder. Who may call and how it knows the tenant work exactly as in org-service (token check, then tenant-service `GET /api/v1/me`). Another company's form gives 404.
+
+**Versions.** A form (`feedback.forms`, Active or Inactive) has numbered versions (`feedback.form_versions`): at most one **Draft** (being edited) and one **Published** (live) at a time, which the database enforces. Publishing turns the draft into the live version and **retires** the previous one. A published version never changes, so a response always points at exactly the questions the customer saw. The questions are stored as JSON on the version.
+
+**Two levels of checks** (`QuestionRules`). Autosave accepts unfinished work (empty question text, a dropdown without options) but checks the structure: a name of at most 120 characters, at most 50 questions with unique ids and known types, at most 20 options. Publish also requires at least one question that is not a section break, text on every question, and at least 2 distinct, non-empty options on Multiple choice, Dropdown and Choice tiles. A failure is 400 with `errors` keyed `name`, `questions` or `questions[<index>].<field>`.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/forms?status=&search=&sort=&direction=` | The list. `status`: `All`, `Published`, `Draft`, `Inactive`. `sort`: `name`, `status`, `responses`, `completion`, `updated` (without one the newest come first). A live form with a newer draft is two rows (`v4` and `v5 draft`); `formId` opens the builder. `scope`, `responses`, `completion` stay null until QR codes and submissions exist. Returns `items`, `total`, `counts`. |
+| `POST /api/v1/forms` | New form with Draft v1. Body optional: `name` (default "Untitled form"), `questions`. 201. |
+| `GET /api/v1/forms/{id}` | The form for the builder: `status`, `active`, `draft`, `live`. |
+| `PUT /api/v1/forms/{id}/draft` | Autosave: the whole draft, `{ name, questions }`. If only a live version exists, this opens the next draft (v5 after v4). |
+| `POST /api/v1/forms/{id}/publish` | The draft goes live and the old live version is retired. 400 with `errors` when not ready, 409 when there is no draft, 409 when two tabs saved or published at the same moment. |
+| `PUT /api/v1/forms/{id}/status` | `{ "active": false }` deactivates (the form shows as Inactive and customers can no longer open it), `{ "active": true }` activates again. |
+| `GET /public/v1/forms/{id}` | **No sign-in.** What a customer's form page reads: the live version only (`id`, `versionId`, `version`, `name`, `questions`), nothing about the tenant or drafts. A form that is inactive, never published or unknown gives the same 404 "This form is not available". |
+
+Run it (after `docker compose up -d`, and with tenant-service running):
+
+```bash
+cd backend/feedback-service
+mvn spring-boot:run
+```
+
+Java 21 is required. The schema user comes from `db/init/03-feedback.sql` (apply it by hand on an existing data volume, as for org-service); the tables are created by Flyway (`src/main/resources/db/migration`). Settings and `.env` work as for tenant-service (`feedback-service/.env.example`).
 
 ## Conventions
 

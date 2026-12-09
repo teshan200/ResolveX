@@ -74,7 +74,7 @@ The plan flow is Choose Plan (`/choose-plan`), Payment (`/payment`), then Onboar
 | TA · Branches, Add Branch, Branch Detail | `/tenant/branches` | Placeholder | `GET /branches`, `POST /branches`, `GET /branches/{id}`, `PUT /branches/{id}`, `DELETE /branches/{id}` |
 | TA · Employees, Add / Edit / Remove Employee | `/tenant/employees` | Placeholder | `GET /employees`, `POST /employees`, `GET /employees/{id}`, `PUT /employees/{id}`, `DELETE /employees/{id}` |
 | TA · Hierarchy | `/tenant/hierarchy` | Placeholder | `GET /hierarchy`, `PUT /hierarchy` |
-| TA · Feedback Forms, Form Builder | `/tenant/feedback-forms` | Placeholder | `GET /forms`, `POST /forms`, `GET /forms/{id}`, `PUT /forms/{id}`, `POST /forms/{id}/publish`, `GET /forms/{id}/versions` |
+| TA · Feedback Forms, Form Builder | `/tenant/feedback-forms`, `/tenant/feedback-forms/:formId` | Built, connected to feedback-service (`VITE_FEEDBACK_API_URL`, default `http://localhost:8083`; sample data with `VITE_FEEDBACK_MOCK=true`). The builder autosaves 0.8 s after each change and Publish makes the draft live. Version history, Preview and the row menu are not connected yet. | `GET /forms`, `POST /forms`, `GET /forms/{id}`, `PUT /forms/{id}/draft`, `POST /forms/{id}/publish`, `PUT /forms/{id}/status` |
 | TA · QR Codes, QR Code Preview, Disable QR Code | `/tenant/qr-codes` | Placeholder | `GET /qr-codes`, `PATCH /qr-codes/{id}` |
 | TA · SLA Policies | `/tenant/sla-policies` | Placeholder | `GET /sla-policies`, `PUT /sla-policies` |
 | TA · Analytics | `/tenant/analytics` | Placeholder | `GET /analytics/overview`, `GET /analytics/branches`, `GET /analytics/staff` |
