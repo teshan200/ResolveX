@@ -24,10 +24,13 @@ export class ApiError extends Error {
 
 const NETWORK_MESSAGE = 'We couldn’t reach the server. Check your connection and try again.'
 
-export async function getJson<T>(path: string): Promise<T> {
+async function request<T>(path: string, init: RequestInit): Promise<T> {
   let response: Response
   try {
-    response = await fetch(`${FEEDBACK_API_URL}${path}`, { headers: { Accept: 'application/json' } })
+    response = await fetch(`${FEEDBACK_API_URL}${path}`, {
+      ...init,
+      headers: { Accept: 'application/json', ...init.headers },
+    })
   } catch {
     throw new ApiError(0, NETWORK_MESSAGE)
   }
@@ -39,4 +42,13 @@ export async function getJson<T>(path: string): Promise<T> {
   }
 
   return (await response.json()) as T
+}
+
+export function getJson<T>(path: string): Promise<T> {
+  return request<T>(path, {})
+}
+
+/** POST a multipart body (the browser sets the boundary, so no Content-Type header here). */
+export function postForm<T>(path: string, body: FormData, headers: Record<string, string> = {}): Promise<T> {
+  return request<T>(path, { method: 'POST', body, headers })
 }
