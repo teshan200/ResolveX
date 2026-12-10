@@ -1,5 +1,6 @@
 import { Eye, Plus } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAuth } from '../auth/useAuth'
 import {
   Avatar,
   Button,
@@ -25,14 +26,14 @@ import {
   approveBreak,
   backToShift,
   countUnusedDesignations,
+  getMyBranch,
   listEligibleDesignations,
   listEmployees,
   scheduleReturn,
 } from '../services/orgService'
 import type { DesignationGroup, EmployeeList, EmployeeRow } from '../services/orgService'
 
-// The signed-in Branch Manager (Ayesha) looks after Colombo Branch, and sees only that branch.
-const BRANCH = { id: 'colombo', name: 'Colombo Branch' }
+// Who is "You" in the sample data. With real data it is the person whose sign-in email matches.
 const CURRENT_USER_ID = 'ayesha'
 const PAGE_SIZE = 8
 // Order the employees are listed in on this screen.
@@ -52,6 +53,10 @@ interface ToastState {
 }
 
 export function BranchEmployeesPage() {
+  const auth = useAuth()
+  const myEmail = auth.status === 'ready' ? auth.me.email?.toLowerCase() : undefined
+  const [branch, setBranch] = useState<{ id: string; name: string } | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [list, setList] = useState<EmployeeList | null>(null)
   const [groups, setGroups] = useState<DesignationGroup[]>([])
   const [search, setSearch] = useState('')
@@ -64,21 +69,35 @@ export function BranchEmployeesPage() {
   const [highlight, setHighlight] = useState<string | null>(null)
   const timers = useRef<number[]>([])
 
+  const branchId = branch?.id
+  const branchName = branch?.name ?? 'your branch'
+
+  useEffect(() => {
+    getMyBranch()
+      .then(setBranch)
+      .catch((error: Error) => setLoadError(error.message))
+  }, [])
+
   const loadList = useCallback(() => {
+    if (!branchId) return
     listEmployees({
       search,
-      branchId: BRANCH.id,
+      branchId,
       designation: designation === 'Designation: All' ? 'All' : designation.replace('Designation: ', ''),
       status,
       order: DISPLAY_ORDER,
       page,
       // The person who was just added is shown on top as an extra row.
       pageSize: PAGE_SIZE + (highlight ? 1 : 0),
-    }).then(setList)
-  }, [search, designation, status, page, highlight])
+    })
+      .then(setList)
+      .catch((error: Error) => setLoadError(error.message))
+  }, [branchId, search, designation, status, page, highlight])
 
   const loadDesignations = useCallback(() => {
-    listEligibleDesignations().then(setGroups)
+    listEligibleDesignations()
+      .then(setGroups)
+      .catch((error: Error) => setLoadError(error.message))
   }, [])
 
   useEffect(() => {
@@ -104,7 +123,7 @@ export function BranchEmployeesPage() {
 
   const added = (employee: EmployeeRow) => {
     showToast({
-      message: `${employee.name} added to ${BRANCH.name} · ${employee.designation} · Level ${employee.level}`,
+      message: `${employee.name} added to ${branchName} · ${employee.designation} · Level ${employee.level}`,
       placement: 'top',
     })
     setHighlight(employee.id)
@@ -112,7 +131,13 @@ export function BranchEmployeesPage() {
   }
 
   const approve = async (employee: EmployeeRow) => {
-    await approveBreak(employee.id)
+    try {
+      await approveBreak(employee.id)
+    } catch {
+      // Breaks are not stored by the backend yet.
+      showToast({ message: 'Break tracking isn’t available yet', placement: 'bottom' })
+      return
+    }
     loadList()
     showToast({ message: `Break approved for ${employee.name} · set an expected return`, placement: 'bottom' })
   }
@@ -150,7 +175,7 @@ export function BranchEmployeesPage() {
             <span className="truncate text-sm leading-5 font-semibold">{employee.name}</span>
             <span className="truncate text-xs leading-4 text-content-tertiary">{employee.email}</span>
           </span>
-          {employee.id === CURRENT_USER_ID && (
+          {(employee.id === CURRENT_USER_ID || employee.email.toLowerCase() === myEmail) && (
             <span className="ml-auto flex">
               <Tag tone="brand">You</Tag>
             </span>
@@ -225,7 +250,7 @@ export function BranchEmployeesPage() {
   const start = (page - 1) * PAGE_SIZE + 1
   const total = list?.total ?? 0
   const summary = rows.length
-    ? `Showing ${start}–${start + rows.length - 1} of ${total} ${BRANCH.name} employees`
+    ? `Showing ${start}–${start + rows.length - 1} of ${total} ${branchName} employees`
     : 'No employees to show'
 
   const designationOptions = [
@@ -239,9 +264,9 @@ export function BranchEmployeesPage() {
     <div className="flex flex-col gap-13.5">
       <PageHeader
         title="Employees"
-        description={`People at ${BRANCH.name}. You can add employees to this branch only.`}
+        description={`People at ${branchName}. You can add employees to this branch only.`}
         actions={
-          <Button className="font-semibold!" onClick={() => setAdding(true)}>
+          <Button className="font-semibold!" disabled={!branch} onClick={() => setAdding(true)}>
             <Plus size={18} />
             Add employee
           </Button>
@@ -286,7 +311,7 @@ export function BranchEmployeesPage() {
           rowClassName={(employee) => (employee.id === highlight ? 'bg-success-bg' : undefined)}
           empty={
             <p className="px-4 py-10 text-center text-sm leading-5 text-content-secondary">
-              {list ? 'No employees match these filters.' : 'Loading employees…'}
+              {loadError ?? (list ? 'No employees match these filters.' : 'Loading employees…')}
             </p>
           }
         />
@@ -295,9 +320,9 @@ export function BranchEmployeesPage() {
         </div>
       </div>
 
-      {adding && (
+      {adding && branch && (
         <BranchEmployeeDrawer
-          branch={BRANCH}
+          branch={branch}
           groups={groups}
           unusedCount={countUnusedDesignations()}
           onClose={closeAdd}
