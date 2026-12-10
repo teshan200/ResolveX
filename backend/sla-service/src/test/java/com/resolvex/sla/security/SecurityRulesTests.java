@@ -3,6 +3,7 @@ package com.resolvex.sla.security;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -85,6 +86,7 @@ class SecurityRulesTests {
 	void aBranchManagerIsRefused() throws Exception {
 		callerIs(new Caller("admin-sub", "m@spicegarden.lk", "Manager", TENANT, "BRANCH_MANAGER", true));
 		send(get("/api/v1/sla-policies")).andExpect(status().isForbidden()).andExpect(jsonPath("$.status").value(403));
+		send(put("/api/v1/sla-policies")).andExpect(status().isForbidden());
 	}
 
 	@Test

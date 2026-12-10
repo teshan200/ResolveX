@@ -43,6 +43,19 @@ public class SlaPolicy {
 	protected SlaPolicy() {
 	}
 
+	/** Applies new targets. A row that does not change keeps its earlier editor and time. */
+	public void change(int newAcknowledge, int newResolve, int newWarnAt, String editor, Instant when) {
+		if (newAcknowledge == this.acknowledgeMinutes && newResolve == this.resolveMinutes
+				&& newWarnAt == this.warnAtPercent) {
+			return;
+		}
+		this.acknowledgeMinutes = newAcknowledge;
+		this.resolveMinutes = newResolve;
+		this.warnAtPercent = newWarnAt;
+		this.updatedBy = editor;
+		this.updatedAt = when;
+	}
+
 	public Priority getPriority() {
 		return this.priority;
 	}

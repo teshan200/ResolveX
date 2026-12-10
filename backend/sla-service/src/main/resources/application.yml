@@ -6,6 +6,10 @@ spring:
     name: sla-service
   config:
     import: optional:file:.env[.properties]
+  jackson:
+    deserialization:
+      # 1.5 minutes is a mistake to report, not something to silently cut to 1.
+      accept-float-as-int: false
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/resolvex?currentSchema=sla}
     username: ${DB_USER:sla_svc}
