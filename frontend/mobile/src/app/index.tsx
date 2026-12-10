@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 
 import { Brand, InterFonts, Radius, Spacing } from '@/constants/theme';
+import { useSession } from '@/hooks/use-session';
 
 const FIGMA_STATUS_BAR_HEIGHT = 44;
 const NAVIGATION_DELAY_MS = 2000;
@@ -13,6 +14,8 @@ const SPIN_DURATION_MS = 1000;
 export default function SplashScreen() {
   const [rotation] = useState(() => new Animated.Value(0));
   const hasNavigated = useRef(false);
+  const [delayOver, setDelayOver] = useState(false);
+  const { status } = useSession();
 
   useEffect(() => {
     const spin = Animated.loop(
@@ -28,15 +31,18 @@ export default function SplashScreen() {
   }, [rotation]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (hasNavigated.current) {
-        return;
-      }
-      hasNavigated.current = true;
-      router.replace('/login');
-    }, NAVIGATION_DELAY_MS);
+    const timer = setTimeout(() => setDelayOver(true), NAVIGATION_DELAY_MS);
     return () => clearTimeout(timer);
   }, []);
+
+  // Leaves once the splash has been seen and any remembered sign-in has been checked.
+  useEffect(() => {
+    if (!delayOver || status === 'restoring' || hasNavigated.current) {
+      return;
+    }
+    hasNavigated.current = true;
+    router.replace(status === 'active' ? '/home' : '/login');
+  }, [delayOver, status]);
 
   const spinStyle = {
     transform: [

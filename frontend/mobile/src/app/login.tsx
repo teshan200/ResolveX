@@ -16,6 +16,7 @@ import {
 
 import { Brand, FigmaSpace, InterFonts, Radius, Ring, Spacing } from '@/constants/theme';
 import { useSession } from '@/hooks/use-session';
+import { AuthError } from '@/services/auth/asgardeo';
 
 const FIGMA_STATUS_BAR_HEIGHT = 44;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -28,7 +29,10 @@ function validateIdentifier(value: string) {
   if (trimmed.length === 0) {
     return 'Enter your Staff ID or email';
   }
-  if (trimmed.includes('@') && !EMAIL_PATTERN.test(trimmed)) {
+  if (!trimmed.includes('@')) {
+    return 'Staff ID sign-in isn’t available yet. Enter your email';
+  }
+  if (!EMAIL_PATTERN.test(trimmed)) {
     return 'Enter a valid email address';
   }
   return undefined;
@@ -48,10 +52,15 @@ export default function LoginScreen() {
   const [rememberDevice, setRememberDevice] = useState(true);
   const [focusedField, setFocusedField] = useState<FieldName | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
+  const [signInError, setSignInError] = useState<string | null>(null);
+  const [isSigningIn, setIsSigningIn] = useState(false);
   const passwordInputRef = useRef<TextInputInstance>(null);
+  // A ref, so that a second tap before the next render cannot start another request.
+  const signInPending = useRef(false);
 
   function handleIdentifierChange(text: string) {
     setIdentifier(text);
+    setSignInError(null);
     if (errors.identifier) {
       setErrors((current) => ({ ...current, identifier: undefined }));
     }
@@ -59,22 +68,38 @@ export default function LoginScreen() {
 
   function handlePasswordChange(text: string) {
     setPassword(text);
+    setSignInError(null);
     if (errors.password) {
       setErrors((current) => ({ ...current, password: undefined }));
     }
   }
 
-  function handleSignIn() {
+  async function handleSignIn() {
+    if (signInPending.current) {
+      return;
+    }
     Keyboard.dismiss();
+    setSignInError(null);
     const nextErrors: FormErrors = {
       identifier: validateIdentifier(identifier),
       password: validatePassword(password),
     };
     setErrors(nextErrors);
-    if (!nextErrors.identifier && !nextErrors.password) {
-      // Local validation only: there is no backend authentication yet.
-      signIn();
+    if (nextErrors.identifier || nextErrors.password) {
+      return;
+    }
+    signInPending.current = true;
+    setIsSigningIn(true);
+    try {
+      await signIn(identifier, password, rememberDevice);
       router.replace('/home');
+    } catch (error) {
+      setSignInError(
+        error instanceof AuthError ? error.message : 'Something went wrong. Please try again.',
+      );
+    } finally {
+      signInPending.current = false;
+      setIsSigningIn(false);
     }
   }
 
@@ -186,8 +211,19 @@ export default function LoginScreen() {
             </View>
           </View>
 
-          <Pressable style={styles.button} onPress={handleSignIn} accessibilityRole="button">
-            <Text style={styles.buttonText}>Sign in</Text>
+          {signInError ? (
+            <Text style={styles.errorText} accessibilityRole="alert">
+              {signInError}
+            </Text>
+          ) : null}
+
+          <Pressable
+            style={[styles.button, isSigningIn && styles.buttonBusy]}
+            onPress={handleSignIn}
+            disabled={isSigningIn}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isSigningIn, busy: isSigningIn }}>
+            <Text style={styles.buttonText}>{isSigningIn ? 'Signing in…' : 'Sign in'}</Text>
             <Image
               source={require('@/assets/images/login/arrow-right.svg')}
               style={styles.buttonIcon}
@@ -372,6 +408,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: FigmaSpace.five,
     backgroundColor: Brand.bgBrand,
     borderRadius: Radius.md,
+  },
+  buttonBusy: {
+    opacity: 0.7,
   },
   buttonText: {
     fontFamily: InterFonts.medium,
