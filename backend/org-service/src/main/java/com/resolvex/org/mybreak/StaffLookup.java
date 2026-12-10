@@ -8,7 +8,7 @@ import org.springframework.data.repository.Repository;
 import com.resolvex.org.employee.Employee;
 
 /** Finds the employee record of a signed-in staff member, in their own company and not removed. */
-interface StaffLookup extends Repository<Employee, UUID> {
+public interface StaffLookup extends Repository<Employee, UUID> {
 
 	Optional<Employee> findFirstByTenantIdAndEmailIgnoreCaseAndBranchManagerFalseAndRemovedAtIsNull(UUID tenantId,
 			String email);
