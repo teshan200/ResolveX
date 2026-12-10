@@ -1,19 +1,30 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, Copy, Eye, GitBranch, GripVertical, History, Plus, Send, Star, Trash2, X } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Button, Input, Toggle } from '../components/ui'
+import { AlertBanner, Button, Input, Toggle } from '../components/ui'
 import { cn } from '../components/ui/cn'
-import { choiceTypes, dineInDraft, paletteTypes, questionTypes } from '../features/tenant-admin/builder'
+import { choiceTypes, paletteTypes, questionTypes } from '../features/tenant-admin/builder'
 import type { Question, QuestionType } from '../features/tenant-admin/builder'
 import { useBreadcrumb } from '../layout/breadcrumb'
+import { ApiError } from '../services/api'
+import { createForm, getForm, publishForm, saveDraft, updatedLabel } from '../services/feedbackFormService'
+import type { FormContent, FormDetail } from '../services/feedbackFormService'
 
-let nextId = 100
+/** Wait this long after the last change before autosaving. */
+const AUTOSAVE_DELAY_MS = 800
+/** How often "autosaved 2 min ago" is brought up to date. */
+const CLOCK_TICK_MS = 30_000
+
+/** Question ids only need to be unique within the form; a short random part keeps them unique after a reload. */
+const questionId = () => `q-${crypto.randomUUID().slice(0, 8)}`
+
 const newQuestion = (type: QuestionType): Question => ({
-  id: `q${nextId++}`,
+  id: questionId(),
   type,
   text: questionTypes[type].text,
   required: false,
-  aiHint: true,
+  // A section break only splits the form; it is never answered, so it never feeds the AI hint.
+  aiHint: type !== 'section',
   options: [...questionTypes[type].options],
 })
 
@@ -94,25 +105,148 @@ function AnswerPreview({ q }: { q: Question }) {
   }
 }
 
-/**
- * Tenant admin feedback form builder (Figma node 42:4608). "New form" opens it with an empty canvas;
- * the "Guest feedback · Dine-in" draft opens with the questions from the design. Nothing is saved.
- */
-function FormBuilder({ formId }: { formId?: string }) {
-  const navigate = useNavigate()
-  const isNew = formId === 'new'
+interface Problem {
+  title: string
+  description: string
+}
 
-  const [name, setName] = useState(isNew ? 'Untitled form' : 'Guest feedback · Dine-in')
-  const [questions, setQuestions] = useState<Question[]>(isNew ? [] : dineInDraft)
-  const [selectedId, setSelectedId] = useState<string | null>(isNew ? null : 'q3')
+/** "questions[2].options" becomes "Question 3", "name" becomes "Form name". */
+function fieldLabel(field: string): string | null {
+  if (field === 'name') return 'Form name'
+  const match = /^questions\[(\d+)\]/.exec(field)
+  return match ? `Question ${Number(match[1]) + 1}` : null
+}
+
+/** A failed save or publish as the banner shows it, with one line per field the server rejected. */
+function problemFrom(error: unknown): Problem {
+  if (error instanceof ApiError && Object.keys(error.fieldErrors).length > 0) {
+    const lines = Object.entries(error.fieldErrors).map(([field, message]) => {
+      const label = fieldLabel(field)
+      return label ? `${label}: ${message}` : message
+    })
+    return { title: error.message, description: lines.join(' · ') }
+  }
+  return { title: 'The form was not saved', description: (error as Error).message }
+}
+
+/** "autosaved just now", "autosaved 2 min ago". */
+function autosavedText(iso: string) {
+  const label = updatedLabel(iso)
+  return `autosaved ${/^(Just now|Yesterday)$/.test(label) ? label.toLowerCase() : label}`
+}
+
+const contentOf = (detail: FormDetail): FormContent => {
+  const editing = detail.draft ?? detail.live
+  return { name: editing?.name ?? 'Untitled form', questions: editing?.questions ?? [] }
+}
+
+/**
+ * Tenant admin feedback form builder (Figma node 42:4608). It edits the form's draft; when only a live version
+ * exists, the first change opens the next draft. Changes autosave; Publish makes the draft live.
+ */
+function FormBuilder({ initial }: { initial: FormDetail }) {
+  const navigate = useNavigate()
+  const formId = initial.id
+
+  const [detail, setDetail] = useState(initial)
+  const [name, setName] = useState(() => contentOf(initial).name)
+  const [questions, setQuestions] = useState<Question[]>(() => contentOf(initial).questions)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [view, setView] = useState<'Mobile' | 'Desktop'>('Mobile')
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [dragType, setDragType] = useState<QuestionType | null>(null)
 
+  // What the server holds, so only real changes are sent.
+  const [savedJson, setSavedJson] = useState(() => JSON.stringify(contentOf(initial)))
+  const savedRef = useRef(savedJson)
+  const latest = useRef<FormContent>(contentOf(initial))
+  const inFlight = useRef<Promise<boolean> | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [publishing, setPublishing] = useState(false)
+  const [problem, setProblem] = useState<Problem | null>(null)
+  const [, setClock] = useState(0)
+
   useBreadcrumb(['Feedback forms', name || 'Untitled form'])
 
   const selected = questions.find((q) => q.id === selectedId) ?? null
-  const version = isNew ? 'v1' : 'v5'
+  const dirty = JSON.stringify({ name, questions }) !== savedJson
+
+  /** Saves the latest content, one request at a time. Resolves to false if the server refused it. */
+  const flush = useCallback(async (): Promise<boolean> => {
+    for (;;) {
+      if (inFlight.current) {
+        await inFlight.current
+        continue
+      }
+      const body = latest.current
+      const json = JSON.stringify(body)
+      if (json === savedRef.current) return true
+      setSaving(true)
+      const run = saveDraft(formId, body)
+        .then((result) => {
+          savedRef.current = json
+          setSavedJson(json)
+          setDetail(result)
+          setSaveFailed(false)
+          setProblem(null)
+          return true
+        })
+        .catch((error: unknown) => {
+          setSaveFailed(true)
+          setProblem(problemFrom(error))
+          return false
+        })
+        .finally(() => {
+          inFlight.current = null
+          setSaving(false)
+        })
+      inFlight.current = run
+      if (!(await run)) return false
+    }
+  }, [formId])
+
+  // Autosave shortly after the last change.
+  useEffect(() => {
+    latest.current = { name, questions }
+    if (!dirty) return
+    const timer = setTimeout(() => void flush(), AUTOSAVE_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [name, questions, dirty, flush])
+
+  // Leaving the builder saves what was typed in the last moment.
+  useEffect(() => () => void flush(), [flush])
+
+  useEffect(() => {
+    const timer = setInterval(() => setClock((n) => n + 1), CLOCK_TICK_MS)
+    return () => clearInterval(timer)
+  }, [])
+
+  const version = `v${detail.draft?.number ?? (detail.live ? detail.live.number + 1 : 1)}`
+  const hasDraft = detail.draft !== null || dirty
+
+  const subtitle = [
+    hasDraft && `Draft ${version}`,
+    hasDraft &&
+      (saveFailed ? 'not saved' : saving || dirty || !detail.draft ? 'saving…' : autosavedText(detail.draft.updatedAt)),
+    detail.live && `v${detail.live.number} is live`,
+    !detail.active && 'form is inactive',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+  const publish = async () => {
+    setPublishing(true)
+    try {
+      if (!(await flush())) return
+      await publishForm(formId)
+      navigate('/tenant/feedback-forms')
+    } catch (error) {
+      setProblem(problemFrom(error))
+    } finally {
+      setPublishing(false)
+    }
+  }
 
   const update = (id: string, patch: Partial<Question>) =>
     setQuestions((qs) => qs.map((q) => (q.id === id ? { ...q, ...patch } : q)))
@@ -124,7 +258,7 @@ function FormBuilder({ formId }: { formId?: string }) {
   }
 
   const duplicate = (q: Question) => {
-    const copy = { ...q, id: `q${nextId++}`, options: [...q.options] }
+    const copy = { ...q, id: questionId(), options: [...q.options] }
     setQuestions((qs) => {
       const i = qs.findIndex((x) => x.id === q.id)
       return [...qs.slice(0, i + 1), copy, ...qs.slice(i + 1)]
@@ -165,10 +299,8 @@ function FormBuilder({ formId }: { formId?: string }) {
             onChange={(e) => setName(e.target.value)}
             className="w-full bg-transparent text-2xl leading-8 font-semibold tracking-[-0.12px] outline-none"
           />
-          <p className="text-sm leading-5 text-content-secondary">
-            {isNew
-              ? `Draft ${version} · autosaved just now`
-              : 'Draft v5 · autosaved 2 min ago · v4 is live on 32 branches'}
+          <p className="text-sm leading-5 text-content-secondary" aria-live="polite">
+            {subtitle}
           </p>
         </div>
         <div className="flex items-start gap-3">
@@ -180,12 +312,21 @@ function FormBuilder({ formId }: { formId?: string }) {
             <Eye size={18} aria-hidden />
             Preview
           </Button>
-          <Button className="font-semibold!" onClick={() => navigate('/tenant/feedback-forms')}>
+          <Button className="font-semibold!" onClick={() => void publish()} disabled={!hasDraft || publishing}>
             <Send size={18} aria-hidden />
             Publish {version}
           </Button>
         </div>
       </header>
+
+      {problem && (
+        <AlertBanner
+          title={problem.title}
+          description={problem.description}
+          action="Dismiss"
+          onAction={() => setProblem(null)}
+        />
+      )}
 
       <div className="flex items-start gap-5">
         <aside aria-label="Add question" className="flex w-[232px] shrink-0 flex-col gap-2 rounded-xl border border-line bg-surface px-3 py-4">
@@ -356,8 +497,53 @@ function FormBuilder({ formId }: { formId?: string }) {
   )
 }
 
+function StatusLine({ text, alert = false }: { text: string; alert?: boolean }) {
+  return (
+    <p role={alert ? 'alert' : undefined} className="py-10 text-center text-sm leading-5 text-content-secondary">
+      {text}
+    </p>
+  )
+}
+
+/** "New form": creates the form (Draft v1, "Untitled form") and opens it, so every change from then on autosaves. */
+function NewForm() {
+  const navigate = useNavigate()
+  const started = useRef(false)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  useEffect(() => {
+    // Development mode runs effects twice; one form is enough.
+    if (started.current) return
+    started.current = true
+    createForm()
+      .then((form) => navigate(`/tenant/feedback-forms/${form.id}`, { replace: true }))
+      .catch((error: Error) => setProblem(error.message))
+  }, [navigate])
+
+  return <StatusLine text={problem ?? 'Creating form…'} alert={problem !== null} />
+}
+
+function ExistingForm({ formId }: { formId: string }) {
+  const [detail, setDetail] = useState<FormDetail | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+
+  useEffect(() => {
+    let current = true
+    getForm(formId)
+      .then((result) => current && setDetail(result))
+      .catch((error: Error) => current && setProblem(error.message))
+    return () => {
+      current = false
+    }
+  }, [formId])
+
+  if (detail) return <FormBuilder initial={detail} />
+  return <StatusLine text={problem ?? 'Loading form…'} alert={problem !== null} />
+}
+
 export function FormBuilderPage() {
-  const { formId } = useParams()
-  // Keyed so that moving between "new" and an existing draft starts from that form's own questions.
-  return <FormBuilder key={formId} formId={formId} />
+  const { formId = 'new' } = useParams()
+  if (formId === 'new') return <NewForm />
+  // Keyed so that moving to another form starts from that form's own questions.
+  return <ExistingForm key={formId} formId={formId} />
 }

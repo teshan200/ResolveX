@@ -3,6 +3,8 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { AppLayout } from '../layout/AppLayout'
 import { areas, navItems } from '../layout/navigation'
 import { AdminUsersPage } from '../pages/AdminUsersPage'
+import { RequireArea } from '../auth/RequireArea'
+import { AuthCallbackPage } from '../pages/AuthCallbackPage'
 import { AiReviewQueuePage } from '../pages/AiReviewQueuePage'
 import { AnalyticsPage } from '../pages/AnalyticsPage'
 import { BillingPage } from '../pages/BillingPage'
@@ -51,6 +53,7 @@ import { StaffWorkloadPage } from '../pages/StaffWorkloadPage'
 import { SubscriptionsPage } from '../pages/SubscriptionsPage'
 
 import { TenantDetailPage } from '../pages/TenantDetailPage'
+import { VerifyEmailConfirmPage } from '../pages/VerifyEmailConfirmPage'
 import { VerifyEmailPage } from '../pages/VerifyEmailPage'
 
 // Screens that have been built, keyed by full path. Anything else falls back to a placeholder.
@@ -73,6 +76,7 @@ const builtPages: Record<string, ReactElement> = {
   '/branch/staff': <StaffWorkloadPage />,
   '/branch/tickets': <BranchTicketsPage />,
   '/branch/employees': <BranchEmployeesPage />,
+  '/branch/qr-codes': <QrCodesPage mode="branch" />,
   '/tenant/dashboard': <TenantDashboardPage />,
   '/tenant/feedback-forms': <FeedbackFormsPage />,
   '/tenant/qr-codes': <QrCodesPage />,
@@ -95,17 +99,25 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/auth/callback" element={<AuthCallbackPage />} />
+      <Route path="/forgot-password"element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/verify-email/confirm" element={<VerifyEmailConfirmPage />} />
       <Route path="/signup/google" element={<GoogleSignupPage />} />
       <Route path="/signin/google" element={<GoogleSigninPage />} />
       <Route path="/choose-plan" element={<ChoosePlanPage />} />
       <Route path="/payment" element={<PaymentPage />} />
       <Route path="/onboarding-success" element={<OnboardingSuccessPage />} />
       {areas.map((area) => (
-        <Route key={area.basePath} path={area.basePath} element={<AppLayout area={area} />}>
+        <Route key={area.basePath} path={area.basePath}
+          element={
+            <RequireArea basePath={area.basePath}>
+              <AppLayout area={area} />
+            </RequireArea>
+          }
+        >
           <Route index element={<Navigate to={navItems(area)[0].path} replace />} />
           {navItems(area).map((item) => (
             <Route

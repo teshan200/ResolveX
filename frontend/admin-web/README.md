@@ -26,7 +26,7 @@ src/
 
 - Colours, fonts and radii come from the Figma design tokens in `src/index.css`.
 - The menu for each role is defined in `src/layout/navigation.ts`.
-- There is no authentication yet. `/login` continues to the Super Admin area, and any area can be opened by its URL.
+- Sign-in uses our own login page with Asgardeo behind it (`src/auth/`): the form sends the email and password to Asgardeo's app-native authentication API, Google uses a page redirect, and the access token is sent to the backend (`GET /me`), which says who the user is and which area they belong to. Each area (`/super-admin`, `/tenant`, `/branch`) opens only for its own role, and the backend checks every request again. While building screens you can skip the redirects by setting `VITE_DISABLE_ROUTE_GUARDS=true` in a local `.env` (dev server only). See `.env.example`.
 
 ## Screens and API endpoints
 
@@ -37,8 +37,9 @@ All endpoints are under `/api/v1` and are **proposed**, to be agreed with the ba
 | Figma screen | Route | Status | Endpoints |
 |---|---|---|---|
 | Landing Page | `/` | Built | `GET /plans` |
-| Company Registration | `/register` | Built | `POST /tenants/register` |
-| Email Verification | `/verify-email` | Built | `POST /tenants/verify-email` |
+| Company Registration | `/register` | Built, connected to the backend | `POST /api/v1/tenants/register` |
+| Email Verification | `/verify-email` | Built, connected to the backend | `POST /api/v1/tenants/resend-verification` |
+| Email verification link (not in Figma, needed for the real flow) | `/verify-email/confirm?token=` | Built, connected to the backend | `POST /api/v1/tenants/verify-email` |
 | Sign up with Google, Connecting | `/signup/google` | Built | Handled by Asgardeo |
 | Login | `/login` | Built | Handled by Asgardeo, then `GET /me` |
 | Sign in with Google, Connecting | `/signin/google` | Built | Handled by Asgardeo |
@@ -47,7 +48,7 @@ All endpoints are under `/api/v1` and are **proposed**, to be agreed with the ba
 | Payment | `/payment` | Built | `POST /subscription/checkout` (PayHere sandbox) |
 | Onboarding Success | `/onboarding-success` | Built | `POST /tenants/activate` |
 
-Registration uses a mock service (`src/services/registrationService.ts`). To see the error state, register with the email `taken@example.com`.
+Registration, resend and email verification call the real backend (`src/services/registrationService.ts`, through `src/services/api.ts`). Start the backend first (see `backend/README.md`); the app finds it at `VITE_API_BASE_URL` (default `http://localhost:8081`, see `.env.example`). The backend decides what is valid and returns an error per field, which the form shows next to that field. In the backend's development mail mode the verification link is printed in the backend log instead of being emailed.
 
 The plan flow is Choose Plan (`/choose-plan`), Payment (`/payment`), then Onboarding Success. Plans and prices come from `src/services/planService.ts`, and the payment is a mock sandbox in `src/services/paymentService.ts`. In the Payment form, use the card `4242 4242 4242 4242` to succeed, or `4000 0000 0000 0002` to see a declined payment.
 
@@ -73,8 +74,9 @@ The plan flow is Choose Plan (`/choose-plan`), Payment (`/payment`), then Onboar
 | TA · Branches, Add Branch, Branch Detail | `/tenant/branches` | Placeholder | `GET /branches`, `POST /branches`, `GET /branches/{id}`, `PUT /branches/{id}`, `DELETE /branches/{id}` |
 | TA · Employees, Add / Edit / Remove Employee | `/tenant/employees` | Placeholder | `GET /employees`, `POST /employees`, `GET /employees/{id}`, `PUT /employees/{id}`, `DELETE /employees/{id}` |
 | TA · Hierarchy | `/tenant/hierarchy` | Placeholder | `GET /hierarchy`, `PUT /hierarchy` |
-| TA · Feedback Forms, Form Builder | `/tenant/feedback-forms` | Placeholder | `GET /forms`, `POST /forms`, `GET /forms/{id}`, `PUT /forms/{id}`, `POST /forms/{id}/publish`, `GET /forms/{id}/versions` |
-| TA · QR Codes, QR Code Preview, Disable QR Code | `/tenant/qr-codes` | Placeholder | `GET /qr-codes`, `PATCH /qr-codes/{id}` |
+| TA · Feedback Forms, Form Builder | `/tenant/feedback-forms`, `/tenant/feedback-forms/:formId` | Built, connected to feedback-service (`VITE_FEEDBACK_API_URL`, default `http://localhost:8083`; sample data with `VITE_FEEDBACK_MOCK=true`). The builder autosaves 0.8 s after each change and Publish makes the draft live. Version history, Preview and the row menu are not connected yet. | `GET /forms`, `POST /forms`, `GET /forms/{id}`, `PUT /forms/{id}/draft`, `POST /forms/{id}/publish`, `PUT /forms/{id}/status` |
+| TA · QR Codes, QR Code Preview, Disable QR Code | `/tenant/qr-codes` | Built, connected to feedback-service (sample data with `VITE_QR_MOCK=true`). Lists every code of the company with search, branch, form and status filters, preview with the QR picture, download PNG, enable and disable. | `GET /qr-codes`, `GET /qr-codes/filters`, `GET /qr-codes/{id}`, `PUT /qr-codes/{id}/status`, `GET /qr-codes/{id}/image` |
+| BM · QR Codes | `/branch/qr-codes` | Built, connected to feedback-service. Same page as the Tenant Admin tab, limited to the manager's own branch, plus Generate QR code. No Figma frame yet: it reuses the tab layout. | `POST /qr-codes`, `GET /qr-codes/form-options` and the endpoints above |
 | TA · SLA Policies | `/tenant/sla-policies` | Placeholder | `GET /sla-policies`, `PUT /sla-policies` |
 | TA · Analytics | `/tenant/analytics` | Placeholder | `GET /analytics/overview`, `GET /analytics/branches`, `GET /analytics/staff` |
 | TA · Reports | `/tenant/reports` | Placeholder | `GET /reports`, `GET /reports/{id}/export?format=pdf\|csv` |
@@ -92,7 +94,7 @@ The plan flow is Choose Plan (`/choose-plan`), Payment (`/payment`), then Onboar
 | BM · Resolution Approvals | `/branch/approvals` | Placeholder | `GET /approvals`, `POST /approvals/{id}/decision` |
 | BM · Escalation Inbox | `/branch/escalations` | Placeholder | `GET /escalations` |
 | BM · Staff & Workload | `/branch/staff` | Placeholder | `GET /analytics/staff` |
-| BM · Employees, Add Employee, Employee Detail | `/branch/employees` | Placeholder | `GET /employees`, `POST /employees`, `GET /employees/{id}` |
+| BM · Employees, Add Employee, Employee Detail | `/branch/employees` | Built, connected to org-service: the manager's own branch only. Breaks (Approve Break, Back to Shift) are not stored by the backend yet. | `GET /my-branch`, `GET /my-branch/employees`, `POST /my-branch/employees`, `GET /my-branch/employees/{id}/profile`, `GET /my-branch/designations` |
 | BM · QR Codes, Generate QR Codes, Rename QR Code | `/branch/qr-codes` | Placeholder | `GET /qr-codes`, `POST /qr-codes`, `PATCH /qr-codes/{id}` |
 | BM · Branch Analytics | `/branch/analytics` | Placeholder | `GET /analytics/branches` |
 

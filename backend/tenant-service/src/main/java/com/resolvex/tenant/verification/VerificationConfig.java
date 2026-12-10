@@ -1,0 +1,10 @@
+package com.resolvex.tenant.verification;
+
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+@EnableConfigurationProperties(VerificationProperties.class)
+class VerificationConfig {
+
+}
