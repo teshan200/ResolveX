@@ -1,13 +1,16 @@
 import { z } from 'zod'
-import { durationError, parseDuration, warnAtError } from './duration'
+import type { SlaPolicy } from '../../../services/slaPolicyService'
+import { durationError, durationUnits, fromMinutes, parseWarnAt, toMinutes, warnAtError } from './duration'
 
 export const policyPriorities = ['Critical', 'High', 'Medium', 'Normal'] as const
+
+const durationSchema = z.object({ amount: z.string(), unit: z.enum(durationUnits) })
 
 const policyRowSchema = z
   .object({
     priority: z.enum(policyPriorities),
-    acknowledge: z.string(),
-    resolve: z.string(),
+    acknowledge: durationSchema,
+    resolve: durationSchema,
     warnAt: z.string(),
   })
   .superRefine((row, ctx) => {
@@ -15,17 +18,15 @@ const policyRowSchema = z
     const resolveError = durationError(row.resolve)
     const warnError = warnAtError(row.warnAt)
 
-    if (ackError) ctx.addIssue({ code: 'custom', path: ['acknowledge'], message: ackError })
-    if (resolveError) ctx.addIssue({ code: 'custom', path: ['resolve'], message: resolveError })
+    if (ackError) ctx.addIssue({ code: 'custom', path: ['acknowledge', 'amount'], message: ackError })
+    if (resolveError) ctx.addIssue({ code: 'custom', path: ['resolve', 'amount'], message: resolveError })
     if (warnError) ctx.addIssue({ code: 'custom', path: ['warnAt'], message: warnError })
 
     if (!ackError && !resolveError) {
-      const ack = parseDuration(row.acknowledge) ?? 0
-      const resolve = parseDuration(row.resolve) ?? 0
-      if (resolve <= ack) {
+      if (toMinutes(row.resolve) <= toMinutes(row.acknowledge)) {
         ctx.addIssue({
           code: 'custom',
-          path: ['resolve'],
+          path: ['resolve', 'amount'],
           message: 'Resolve time must be longer than acknowledge time',
         })
       }
@@ -38,12 +39,24 @@ export const slaPoliciesSchema = z.object({
 
 export type SlaPoliciesFormValues = z.infer<typeof slaPoliciesSchema>
 
-/** Starting targets, taken from the Figma "SLA Policies" frame. */
-export const defaultSlaPolicies: SlaPoliciesFormValues = {
-  policies: [
-    { priority: 'Critical', acknowledge: '5 min', resolve: '30 min', warnAt: '60 %' },
-    { priority: 'High', acknowledge: '15 min', resolve: '45 min', warnAt: '80 %' },
-    { priority: 'Medium', acknowledge: '30 min', resolve: '2 h', warnAt: '80 %' },
-    { priority: 'Normal', acknowledge: '1 h', resolve: '8 h', warnAt: '90 %' },
-  ],
+/** The saved targets as the inputs show them. */
+export function toFormValues(policies: SlaPolicy[]): SlaPoliciesFormValues {
+  return {
+    policies: policies.map((p) => ({
+      priority: p.priority,
+      acknowledge: fromMinutes(p.acknowledgeMinutes),
+      resolve: fromMinutes(p.resolveMinutes),
+      warnAt: `${p.warnAtPercent} %`,
+    })),
+  }
+}
+
+/** What to send back. Only call it with values that passed the schema. */
+export function toPolicies(values: SlaPoliciesFormValues): SlaPolicy[] {
+  return values.policies.map((row) => ({
+    priority: row.priority,
+    acknowledgeMinutes: toMinutes(row.acknowledge),
+    resolveMinutes: toMinutes(row.resolve),
+    warnAtPercent: parseWarnAt(row.warnAt) ?? 0,
+  }))
 }
