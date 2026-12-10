@@ -7,6 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AppBar } from '@/components/app-bar';
 import { EmptyToolbar } from '@/components/tickets/empty-toolbar';
 import { FilterSortSheet } from '@/components/tickets/filter-sort-sheet';
+import type { SheetMode } from '@/components/tickets/filter-sort-sheet';
 import { TicketCard } from '@/components/tickets/ticket-card';
 import type { TicketActionId } from '@/components/tickets/ticket-card';
 import { TicketEmptyState } from '@/components/tickets/ticket-empty-state';
@@ -43,6 +44,13 @@ export default function TicketsScreen() {
   const [filters, setFilters] = useState<TicketFilters>(DEFAULT_FILTERS);
   const [sort, setSort] = useState<TicketSort>(DEFAULT_SORT);
   const [sheetVisible, setSheetVisible] = useState(false);
+  // Kept after closing so the sheet content doesn't change during the slide-out animation.
+  const [sheetMode, setSheetMode] = useState<SheetMode>('filter');
+
+  const openSheet = (mode: SheetMode) => {
+    setSheetMode(mode);
+    setSheetVisible(true);
+  };
 
   const activeFilters = useMemo(() => getActiveFilters(filters), [filters]);
   const visibleTickets = useMemo(
@@ -70,7 +78,7 @@ export default function TicketsScreen() {
           </View>
         ) : tickets.length === 0 ? (
           <>
-            <EmptyToolbar tickets={tickets} onSortPress={() => setSheetVisible(true)} />
+            <EmptyToolbar tickets={tickets} onSortPress={() => openSheet('sort')} />
             <TicketEmptyState
               title="You’re all caught up"
               message="No tickets assigned to you right now. New complaints for you will appear here instantly."
@@ -88,7 +96,8 @@ export default function TicketsScreen() {
                 tickets.length,
                 activeFilters.length > 0,
               )}
-              onOpenSheet={() => setSheetVisible(true)}
+              onOpenFilters={() => openSheet('filter')}
+              onOpenSort={() => openSheet('sort')}
             />
             {activeFilters.length > 0 && (
               <ActiveFilters
@@ -133,6 +142,7 @@ export default function TicketsScreen() {
 
       <FilterSortSheet
         visible={sheetVisible}
+        mode={sheetMode}
         tickets={tickets}
         filters={filters}
         sort={sort}

@@ -9,8 +9,10 @@ type TicketsToolbarProps = {
   activeFilterCount: number;
   sortLabel: string;
   countText: string;
-  /** Both buttons open the same Filter & sort sheet. */
-  onOpenSheet: () => void;
+  /** Opens the sheet with only the filter options. */
+  onOpenFilters: () => void;
+  /** Opens the sheet with only the sort options. */
+  onOpenSort: () => void;
 };
 
 /** "Filters" and "Sort" buttons with the ticket count on the right. */
@@ -18,19 +20,20 @@ export function TicketsToolbar({
   activeFilterCount,
   sortLabel,
   countText,
-  onOpenSheet,
+  onOpenFilters,
+  onOpenSort,
 }: TicketsToolbarProps) {
   return (
     <View style={styles.row}>
       <ToolbarButton
         icon={require('@/assets/images/tickets/filter.svg')}
         label={activeFilterCount > 0 ? `Filters · ${activeFilterCount}` : 'Filters'}
-        onPress={onOpenSheet}
+        onPress={onOpenFilters}
       />
       <ToolbarButton
         icon={require('@/assets/images/tickets/sort.svg')}
         label={`Sort: ${sortLabel}`}
-        onPress={onOpenSheet}
+        onPress={onOpenSort}
       />
       <View style={styles.spacer} />
       <Text style={styles.count}>{countText}</Text>

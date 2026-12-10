@@ -46,8 +46,12 @@ const PRIORITY_OPTIONS: { value: PriorityFilter; label: string }[] = [
 
 const SORT_OPTIONS = Object.keys(SORT_LABELS) as TicketSort[];
 
+/** Which options the sheet shows: the filter sections, or only the sort options. */
+export type SheetMode = 'filter' | 'sort';
+
 type FilterSortSheetProps = {
   visible: boolean;
+  mode: SheetMode;
   /** Tickets the draft selection is counted against ("Show N tickets"). */
   tickets: readonly TicketSummary[];
   filters: TicketFilters;
@@ -73,7 +77,15 @@ export function FilterSortSheet({ visible, ...props }: FilterSortSheetProps) {
   );
 }
 
-function SheetContent({ tickets, filters, sort, onApply, onClose }: Omit<FilterSortSheetProps, 'visible'>) {
+function SheetContent({
+  mode,
+  tickets,
+  filters,
+  sort,
+  onApply,
+  onClose,
+}: Omit<FilterSortSheetProps, 'visible'>) {
+  const isSort = mode === 'sort';
   const insets = useSafeAreaInsets();
   // The Modal unmounts its children when hidden, so the draft starts fresh on every open.
   const [draftFilters, setDraftFilters] = useState(filters);
@@ -92,7 +104,7 @@ function SheetContent({ tickets, filters, sort, onApply, onClose }: Omit<FilterS
       <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 24) }]}>
         <View style={styles.handle} />
         <View style={styles.header}>
-          <Text style={styles.title}>Filter &amp; sort</Text>
+          <Text style={styles.title}>{isSort ? 'Sort by' : 'Filters'}</Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close"
@@ -107,57 +119,7 @@ function SheetContent({ tickets, filters, sort, onApply, onClose }: Omit<FilterS
         </View>
 
         <ScrollView contentContainerStyle={styles.sections} showsVerticalScrollIndicator={false}>
-          <Section title="Status">
-            <FilterChip
-              label="All"
-              selected={draftFilters.statuses.length === 0}
-              onPress={() => setDraftFilters((current) => ({ ...current, statuses: [] }))}
-            />
-            {STATUS_FILTER_OPTIONS.map((option) => (
-              <FilterChip
-                key={option.value}
-                label={option.label}
-                selected={draftFilters.statuses.includes(option.value)}
-                onPress={() => setDraftFilters((current) => toggleStatusFilter(current, option.value))}
-              />
-            ))}
-          </Section>
-
-          <Section title="Escalation">
-            {ESCALATION_OPTIONS.map((option) => (
-              <FilterChip
-                key={option.value}
-                label={option.label}
-                selected={draftFilters.escalation === option.value}
-                onPress={() => setDraftFilters((current) => ({ ...current, escalation: option.value }))}
-              />
-            ))}
-          </Section>
-
-          <Section title="SLA">
-            {SLA_OPTIONS.map((option) => (
-              <FilterChip
-                key={option.value}
-                label={option.label}
-                selected={draftFilters.sla === option.value}
-                onPress={() => setDraftFilters((current) => ({ ...current, sla: option.value }))}
-              />
-            ))}
-          </Section>
-
-          <Section title="Priority">
-            {PRIORITY_OPTIONS.map((option) => (
-              <FilterChip
-                key={option.value}
-                label={option.label}
-                selected={draftFilters.priority === option.value}
-                onPress={() => setDraftFilters((current) => ({ ...current, priority: option.value }))}
-              />
-            ))}
-          </Section>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Sort by</Text>
+          {isSort ? (
             <View style={styles.radios}>
               {SORT_OPTIONS.map((option) => (
                 <Radio
@@ -168,15 +130,75 @@ function SheetContent({ tickets, filters, sort, onApply, onClose }: Omit<FilterS
                 />
               ))}
             </View>
-          </View>
+          ) : (
+            <>
+              <Section title="Status">
+                <FilterChip
+                  label="All"
+                  selected={draftFilters.statuses.length === 0}
+                  onPress={() => setDraftFilters((current) => ({ ...current, statuses: [] }))}
+                />
+                {STATUS_FILTER_OPTIONS.map((option) => (
+                  <FilterChip
+                    key={option.value}
+                    label={option.label}
+                    selected={draftFilters.statuses.includes(option.value)}
+                    onPress={() =>
+                      setDraftFilters((current) => toggleStatusFilter(current, option.value))
+                    }
+                  />
+                ))}
+              </Section>
+
+              <Section title="Escalation">
+                {ESCALATION_OPTIONS.map((option) => (
+                  <FilterChip
+                    key={option.value}
+                    label={option.label}
+                    selected={draftFilters.escalation === option.value}
+                    onPress={() =>
+                      setDraftFilters((current) => ({ ...current, escalation: option.value }))
+                    }
+                  />
+                ))}
+              </Section>
+
+              <Section title="SLA">
+                {SLA_OPTIONS.map((option) => (
+                  <FilterChip
+                    key={option.value}
+                    label={option.label}
+                    selected={draftFilters.sla === option.value}
+                    onPress={() => setDraftFilters((current) => ({ ...current, sla: option.value }))}
+                  />
+                ))}
+              </Section>
+
+              <Section title="Priority">
+                {PRIORITY_OPTIONS.map((option) => (
+                  <FilterChip
+                    key={option.value}
+                    label={option.label}
+                    selected={draftFilters.priority === option.value}
+                    onPress={() =>
+                      setDraftFilters((current) => ({ ...current, priority: option.value }))
+                    }
+                  />
+                ))}
+              </Section>
+            </>
+          )}
         </ScrollView>
 
         <View style={styles.footer}>
           <Pressable
             accessibilityRole="button"
             onPress={() => {
-              setDraftFilters(DEFAULT_FILTERS);
-              setDraftSort(DEFAULT_SORT);
+              if (isSort) {
+                setDraftSort(DEFAULT_SORT);
+              } else {
+                setDraftFilters(DEFAULT_FILTERS);
+              }
             }}
             style={[styles.footerButton, styles.reset]}>
             <Text style={styles.resetText}>Reset</Text>
@@ -186,7 +208,7 @@ function SheetContent({ tickets, filters, sort, onApply, onClose }: Omit<FilterS
             onPress={() => onApply(draftFilters, draftSort)}
             style={[styles.footerButton, styles.apply]}>
             <Text style={styles.applyText}>
-              Show {matchCount} {matchCount === 1 ? 'ticket' : 'tickets'}
+              {isSort ? 'Apply' : `Show ${matchCount} ${matchCount === 1 ? 'ticket' : 'tickets'}`}
             </Text>
           </Pressable>
         </View>
