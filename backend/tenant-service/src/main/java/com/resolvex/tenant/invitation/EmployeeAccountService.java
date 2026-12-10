@@ -67,6 +67,7 @@ public class EmployeeAccountService {
 	/**
 	 * Makes sure the employee has an account with these details. A new account is invited; an existing one is
 	 * updated. A changed email is a new sign-in, so it is invited again. Returns whether an invitation was issued.
+	 * A branch manager may only create a new STAFF account.
 	 */
 	public boolean save(CurrentUser admin, UUID employeeId, String rawEmail, String rawName, String rawRole) {
 		Map<String, String> errors = new LinkedHashMap<>();
@@ -86,6 +87,11 @@ public class EmployeeAccountService {
 			throw ApiException.badRequest("Validation failed", errors);
 		}
 
+		boolean byBranchManager = admin.role() == UserRole.BRANCH_MANAGER;
+		if (byBranchManager && role != UserRole.STAFF) {
+			throw ApiException.forbidden("A branch manager can only add staff");
+		}
+
 		Optional<TenantUser> existing = this.users.findByEmployeeId(employeeId);
 		if (existing.isEmpty()) {
 			return create(admin, employeeId, email, name, role);
@@ -94,6 +100,10 @@ public class EmployeeAccountService {
 		if (!user.getTenantId().equals(admin.tenantId())) {
 			// Another company's employee answers like one that does not exist.
 			throw ApiException.notFound("Employee account not found");
+		}
+		if (byBranchManager) {
+			// This service does not know which branch an account belongs to, so a branch manager never changes one.
+			throw ApiException.forbidden("Only a tenant administrator can change an existing account");
 		}
 		if (user.getEmail().equalsIgnoreCase(email)) {
 			user.changeName(name);
