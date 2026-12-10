@@ -31,10 +31,11 @@ type ProgressFormProps = {
 
 /** Body and action bar of the "Update progress" screen. */
 export function ProgressForm({ ticket, saving, onSubmit }: ProgressFormProps) {
-  // The design opens on "In Progress"; claimed tickets move forward from here.
-  const [status, setStatus] = useState<ProgressStatus>('inProgress');
   const [note, setNote] = useState('');
   const [focused, setFocused] = useState(false);
+  // Not user-selectable: a claimed ticket moves to "In Progress" once there is work to report.
+  const status: ProgressStatus =
+    ticket.status === 'inProgress' || note.trim() !== '' ? 'inProgress' : 'claimed';
 
   return (
     <KeyboardAvoidingView
@@ -48,7 +49,7 @@ export function ProgressForm({ ticket, saving, onSubmit }: ProgressFormProps) {
 
         <View style={styles.field}>
           <Text style={styles.label}>Status</Text>
-          <SegmentedControl options={PROGRESS_STATUS_OPTIONS} value={status} onChange={setStatus} />
+          <SegmentedControl options={PROGRESS_STATUS_OPTIONS} value={status} />
         </View>
 
         <View style={styles.textarea}>

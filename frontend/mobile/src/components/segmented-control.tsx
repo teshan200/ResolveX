@@ -5,7 +5,8 @@ import { Brand, InterFonts, Radius, Spacing } from '@/constants/theme';
 type SegmentedControlProps<T extends string> = {
   options: { value: T; label: string }[];
   value: T;
-  onChange: (value: T) => void;
+  /** Leave out to make the control a read-only indicator. */
+  onChange?: (value: T) => void;
 };
 
 /** Figma "Segmented Item" inside a muted track. */
@@ -22,8 +23,9 @@ export function SegmentedControl<T extends string>({
           <Pressable
             key={option.value}
             accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            onPress={() => onChange(option.value)}
+            accessibilityState={{ selected: active, disabled: !onChange }}
+            disabled={!onChange}
+            onPress={() => onChange?.(option.value)}
             style={[styles.item, active && styles.itemActive]}>
             <Text style={[styles.label, active && styles.labelActive]}>{option.label}</Text>
           </Pressable>
