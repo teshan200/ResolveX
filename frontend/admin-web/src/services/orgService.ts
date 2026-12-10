@@ -340,7 +340,11 @@ async function mockListEmployees(filter: EmployeeFilter = {}): Promise<EmployeeL
     order,
   } = filter
 
-  const scoped = employeeStore.filter((e) => branchId === 'All' || e.branchId === branchId).map(withLevel)
+  // A Branch Manager's list leaves out the manager's own record.
+  const listed = (e: Employee) => !inBranchArea() || e.designation !== BRANCH_MANAGER_DESIGNATION
+  const scoped = employeeStore
+    .filter((e) => (branchId === 'All' || e.branchId === branchId) && listed(e))
+    .map(withLevel)
   const matched = scoped.filter((e) => {
     if (query && !`${e.name} ${e.email}`.toLowerCase().includes(query)) return false
     if (designation !== 'All' && e.designation !== designation) return false
@@ -364,9 +368,12 @@ async function mockListEmployees(filter: EmployeeFilter = {}): Promise<EmployeeL
   // The sample data holds a few rows, but the screen reports the whole company (486 employees).
   // Totals start from the Figma figures and follow any change made to the sample rows.
   // The whole company starts from 486 and the Colombo branch from 38. Other branches count their rows.
-  const baseline = branchId === 'All' ? employeeTotals : branchId === 'colombo' ? colomboEmployeeTotals : null
-  const now = employeeCounts(employeeStore.filter((e) => branchId === 'All' || e.branchId === branchId))
-  const seed = employeeCounts(seedEmployees.filter((e) => branchId === 'All' || e.branchId === branchId))
+  const colombo = inBranchArea()
+    ? { ...colomboEmployeeTotals, all: colomboEmployeeTotals.all - 1, active: colomboEmployeeTotals.active - 1 }
+    : colomboEmployeeTotals
+  const baseline = branchId === 'All' ? employeeTotals : branchId === 'colombo' ? colombo : null
+  const now = employeeCounts(employeeStore.filter((e) => (branchId === 'All' || e.branchId === branchId) && listed(e)))
+  const seed = employeeCounts(seedEmployees.filter((e) => (branchId === 'All' || e.branchId === branchId) && listed(e)))
   const counts = baseline
     ? {
         all: baseline.all + now.all - seed.all,

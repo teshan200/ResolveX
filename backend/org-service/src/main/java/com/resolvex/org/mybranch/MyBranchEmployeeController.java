@@ -46,7 +46,7 @@ class MyBranchEmployeeController {
 			@RequestParam(defaultValue = "All") String status, @RequestParam(required = false) String sort,
 			@RequestParam(defaultValue = "asc") String direction, @RequestParam(defaultValue = "1") int page,
 			@RequestParam(defaultValue = "9") int pageSize) {
-		return this.employees.list(caller.tenantId(), search, ownBranchId(caller), designation, level, status, sort,
+		return this.employees.listStaff(caller.tenantId(), search, ownBranchId(caller), designation, level, status, sort,
 				direction, page, pageSize);
 	}
 

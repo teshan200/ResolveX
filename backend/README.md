@@ -183,7 +183,7 @@ The database schema comes from `db/init/02-org.sql`. On a data volume that alrea
 
 | Endpoint | What it does |
 |---|---|
-| `GET /api/v1/my-branch/employees` | The branch's employees. Query: `search`, `designation`, `level`, `status`, `sort`, `direction`, `page`, `pageSize`. A `branchId` is ignored. |
+| `GET /api/v1/my-branch/employees` | The branch's employees, without the Branch Manager's own record. Query: `search`, `designation`, `level`, `status`, `sort`, `direction`, `page`, `pageSize`. A `branchId` is ignored. |
 | `GET /api/v1/my-branch/employees/{id}/profile` | One employee's profile; 404 for someone at another branch. |
 | `GET /api/v1/my-branch/designations` | The designations that can be given, grouped by level. |
 | `POST /api/v1/my-branch/employees` | Body `name`, `email`, `designation`, `status`. Adds a staff member to the manager's own branch and invites them. A Branch Manager cannot be added; a `branchId` or `branchManager` sent is ignored; an email already used in the company gives 409. |

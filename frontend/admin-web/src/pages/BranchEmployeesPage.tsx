@@ -1,6 +1,5 @@
 import { Eye, Plus } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useAuth } from '../auth/useAuth'
 import {
   Avatar,
   Button,
@@ -11,7 +10,6 @@ import {
   SearchField,
   Select,
   Table,
-  Tag,
 } from '../components/ui'
 import type { Column } from '../components/ui'
 import { BackToShiftCell, ShiftActionCell } from '../features/org/components/BreakControls'
@@ -21,7 +19,6 @@ import { LevelBadge } from '../features/org/components/LevelBadge'
 import { ActiveStatusPill } from '../features/org/components/OrgStatus'
 import { ShiftStatusChip } from '../features/org/components/ShiftStatusChip'
 import { Toast } from '../features/org/components/Toast'
-import { BRANCH_MANAGER_DESIGNATION } from '../features/org/mocks'
 import {
   approveBreak,
   backToShift,
@@ -33,11 +30,9 @@ import {
 } from '../services/orgService'
 import type { DesignationGroup, EmployeeList, EmployeeRow } from '../services/orgService'
 
-// Who is "You" in the sample data. With real data it is the person whose sign-in email matches.
-const CURRENT_USER_ID = 'ayesha'
 const PAGE_SIZE = 8
 // Order the employees are listed in on this screen.
-const DISPLAY_ORDER = ['ayesha', 'kavinda', 'nimal', 'ravi', 'dinesh', 'namal', 'amali', 'chathura']
+const DISPLAY_ORDER = ['kavinda', 'nimal', 'ravi', 'dinesh', 'namal', 'amali', 'chathura']
 
 type StatusFilter = 'All' | 'Active' | 'Inactive'
 
@@ -53,8 +48,6 @@ interface ToastState {
 }
 
 export function BranchEmployeesPage() {
-  const auth = useAuth()
-  const myEmail = auth.status === 'ready' ? auth.me.email?.toLowerCase() : undefined
   const [branch, setBranch] = useState<{ id: string; name: string } | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [list, setList] = useState<EmployeeList | null>(null)
@@ -161,8 +154,6 @@ export function BranchEmployeesPage() {
     setPage(1)
   }
 
-  const isManager = (employee: EmployeeRow) => employee.designation === BRANCH_MANAGER_DESIGNATION
-
   const columns: Column<EmployeeRow>[] = [
     {
       key: 'employee',
@@ -175,11 +166,6 @@ export function BranchEmployeesPage() {
             <span className="truncate text-sm leading-5 font-semibold">{employee.name}</span>
             <span className="truncate text-xs leading-4 text-content-tertiary">{employee.email}</span>
           </span>
-          {(employee.id === CURRENT_USER_ID || employee.email.toLowerCase() === myEmail) && (
-            <span className="ml-auto flex">
-              <Tag tone="brand">You</Tag>
-            </span>
-          )}
         </>
       ),
     },
@@ -193,7 +179,7 @@ export function BranchEmployeesPage() {
       key: 'level',
       header: 'Level',
       width: 142,
-      render: (employee) => <LevelBadge level={employee.level} reserved={isManager(employee)} />,
+      render: (employee) => <LevelBadge level={employee.level} />,
     },
     {
       key: 'status',
@@ -212,7 +198,7 @@ export function BranchEmployeesPage() {
       header: 'Shift Action',
       width: 140,
       render: (employee) => (
-        <ShiftActionCell employee={employee} isManager={isManager(employee)} onApprove={approve} />
+        <ShiftActionCell employee={employee} isManager={false} onApprove={approve} />
       ),
     },
     {
@@ -222,7 +208,7 @@ export function BranchEmployeesPage() {
       render: (employee) => (
         <BackToShiftCell
           employee={employee}
-          isManager={isManager(employee)}
+          isManager={false}
           onSchedule={schedule}
           onBack={markBack}
         />
@@ -233,7 +219,7 @@ export function BranchEmployeesPage() {
       header: 'Open tickets',
       width: 98,
       render: (employee) => (
-        <span className="text-[13px] leading-4.5">{isManager(employee) ? '—' : employee.openTickets}</span>
+        <span className="text-[13px] leading-4.5">{employee.openTickets}</span>
       ),
     },
     {
@@ -255,9 +241,7 @@ export function BranchEmployeesPage() {
 
   const designationOptions = [
     'Designation: All',
-    ...[BRANCH_MANAGER_DESIGNATION, ...groups.flatMap((group) => group.designations)].map(
-      (name) => `Designation: ${name}`,
-    ),
+    ...groups.flatMap((group) => group.designations).map((name) => `Designation: ${name}`),
   ]
 
   return (

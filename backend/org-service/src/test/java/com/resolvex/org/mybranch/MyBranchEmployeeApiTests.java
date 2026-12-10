@@ -96,17 +96,18 @@ class MyBranchEmployeeApiTests {
 	}
 
 	@Test
-	void theListHasOnlyTheirOwnBranch() throws Exception {
+	void theListHasOnlyTheirOwnBranchWithoutTheManager() throws Exception {
 		ask("/employees").andExpect(status().isOk())
-			.andExpect(jsonPath("$.total").value(2))
-			.andExpect(jsonPath("$.counts.all").value(2))
+			.andExpect(jsonPath("$.total").value(1))
+			.andExpect(jsonPath("$.counts.all").value(1))
+			.andExpect(jsonPath("$.items[?(@.name == 'Ayesha')]").isEmpty())
 			.andExpect(jsonPath("$.items[?(@.name == 'Ravi')]").isEmpty());
 	}
 
 	@Test
 	void aBranchIdInTheRequestIsIgnored() throws Exception {
 		ask("/employees?branchId=" + this.otherStaff.getBranchId()).andExpect(status().isOk())
-			.andExpect(jsonPath("$.total").value(2))
+			.andExpect(jsonPath("$.total").value(1))
 			.andExpect(jsonPath("$.items[?(@.name == 'Ravi')]").isEmpty());
 	}
 
