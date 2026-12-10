@@ -68,7 +68,7 @@ export function QrEntryPage() {
   }
 
   if (load.status === 'loading') {
-    return <div aria-busy className="m-4 h-96 animate-pulse rounded-xl bg-muted" />
+    return <div aria-busy className="m-4 h-96 animate-pulse motion-reduce:animate-none rounded-xl bg-muted" />
   }
 
   const { qr } = load

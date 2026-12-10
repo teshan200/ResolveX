@@ -42,7 +42,7 @@ export function StarRating({
               aria-checked={value === star}
               aria-label={`${star} ${star === 1 ? 'star' : 'stars'}`}
               onClick={() => onChange(star)}
-              className="flex size-10 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus"
+              className="flex size-11 cursor-pointer items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus"
             >
               <StarIcon
                 className={cn(

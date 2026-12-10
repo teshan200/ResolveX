@@ -16,7 +16,7 @@ export function RadioGroup<T extends string>({
   return (
     <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-x-5 gap-y-2">
       {options.map((option) => (
-        <label key={option} className="flex cursor-pointer items-center gap-2 text-sm/5 text-content">
+        <label key={option} className="flex min-h-9 cursor-pointer items-center gap-2 text-sm/5 text-content pointer-coarse:min-h-11">
           <input
             type="radio"
             name={name}

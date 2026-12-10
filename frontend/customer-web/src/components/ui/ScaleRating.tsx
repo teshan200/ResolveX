@@ -27,7 +27,7 @@ export function ScaleRating({
 
   return (
     <div className="flex flex-col gap-2">
-      <div role="radiogroup" aria-label={label} className="flex gap-1">
+      <div role="radiogroup" aria-label={label} className="flex gap-1 max-[359px]:grid max-[359px]:grid-cols-6">
         {points.map((point) => (
           <button
             key={point}
@@ -36,7 +36,7 @@ export function ScaleRating({
             aria-checked={value === point}
             onClick={() => onChange(point)}
             className={cn(
-              'flex h-9 min-w-0 flex-1 cursor-pointer items-center justify-center rounded-sm text-xs/4 font-semibold transition-colors',
+              'flex h-9 min-w-0 flex-1 pointer-coarse:h-11 cursor-pointer items-center justify-center rounded-sm text-xs/4 font-semibold transition-colors',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus',
               value === point
                 ? 'bg-brand text-on-brand'

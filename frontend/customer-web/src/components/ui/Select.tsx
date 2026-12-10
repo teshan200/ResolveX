@@ -45,7 +45,7 @@ export function Select({
           aria-invalid={Boolean(error)}
           onChange={(event) => onChange(event.target.value)}
           className={cn(
-            'h-11 w-full cursor-pointer appearance-none rounded-md bg-surface pr-10 pl-3 text-base/6 sm:text-sm/5',
+            'h-11 w-full cursor-pointer appearance-none rounded-md bg-surface pr-10 pl-3 text-sm/5 pointer-coarse:text-base/6',
             value ? 'text-content' : 'text-content-tertiary',
             error
               ? 'border-[1.5px] border-danger-fg shadow-[0_0_0_3px_rgba(220,38,38,0.25)] outline-none'

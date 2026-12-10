@@ -2,7 +2,7 @@ import { MapPinIcon, ShieldCheckIcon, UtensilsIcon } from '../components/icons'
 
 export function CustomerHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
-    <header className="flex items-center gap-3 border-b border-line-subtle bg-surface p-4">
+    <header className="flex items-center gap-3 border-b border-line-subtle bg-surface p-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6">
       <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-brand-muted text-content-brand">
         <UtensilsIcon className="size-[22px]" />
       </div>

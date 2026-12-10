@@ -87,7 +87,7 @@ export function QuestionField({ question, value, error, onChange }: QuestionFiel
         {type === 'tiles' && (
           <>
             <p className="text-[13px]/[18px] text-content-secondary">Select all that apply</p>
-            <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 sm:grid-cols-3">
               {options.map((option) => {
                 const selected = Array.isArray(value) && value.includes(option)
                 return (

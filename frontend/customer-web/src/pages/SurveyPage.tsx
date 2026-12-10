@@ -26,7 +26,7 @@ export function SurveyPage() {
   if (load.status === 'loading') {
     return (
       <div className="p-4">
-        <div aria-busy className="h-72 animate-pulse rounded-xl bg-muted" />
+        <div aria-busy className="h-72 animate-pulse motion-reduce:animate-none rounded-xl bg-muted" />
       </div>
     )
   }

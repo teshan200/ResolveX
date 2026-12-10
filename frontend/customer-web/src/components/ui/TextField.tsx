@@ -29,7 +29,7 @@ export function TextField({
       </label>
       <div
         className={cn(
-          'flex h-10 items-center gap-2 rounded-md bg-surface px-3',
+          'flex h-10 pointer-coarse:h-11 items-center gap-2 rounded-md bg-surface px-3',
           error
             ? 'border-[1.5px] border-danger-fg shadow-[0_0_0_3px_rgba(220,38,38,0.25)]'
             : 'border border-line focus-within:border-line-focus focus-within:outline-2 focus-within:outline-line-focus/30',
@@ -45,7 +45,7 @@ export function TextField({
           aria-invalid={Boolean(error)}
           aria-describedby={error || helper ? messageId : undefined}
           className={cn(
-            'min-w-0 flex-1 bg-transparent text-sm text-content outline-none placeholder:text-content-tertiary',
+            'min-w-0 flex-1 bg-transparent text-sm pointer-coarse:text-base text-content outline-none placeholder:text-content-tertiary',
             className,
           )}
           {...props}

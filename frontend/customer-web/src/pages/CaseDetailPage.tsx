@@ -41,7 +41,7 @@ export function CaseDetailPage() {
       </Link>
 
       {load.status === 'loading' ? (
-        <div aria-busy className="h-60 animate-pulse rounded-xl bg-muted" />
+        <div aria-busy className="h-60 animate-pulse motion-reduce:animate-none rounded-xl bg-muted" />
       ) : (
         <>
           <CaseSummaryCard detail={load.detail} />
