@@ -1,23 +1,32 @@
-import { useMemo, useState } from 'react'
-import { Ban, CircleCheck, Eye, Info, QrCode as QrIcon } from 'lucide-react'
-import { Avatar, Button, FilterChip, Modal, Pagination, SearchField, Select, StatusPill } from '../components/ui'
+import { useEffect, useState } from 'react'
+import { Ban, CircleCheck, Download, Eye, Info, Plus, QrCode as QrIcon } from 'lucide-react'
+import { Avatar, Button, FilterChip, Input, Modal, Pagination, SearchField, Select, StatusPill } from '../components/ui'
 import { cn } from '../components/ui/cn'
+import { ApiError } from '../services/api'
 import {
-  qrBranchOptions,
-  qrChipCounts,
-  qrCodes,
-  qrFormOptions,
-  qrPageCount,
-  totalQrCodes,
-} from '../features/tenant-admin/mocks'
-import type { QrCode } from '../features/tenant-admin/mocks'
+  createQrCode,
+  downloadQrImage,
+  getQrCode,
+  listQrCodes,
+  listQrFilters,
+  listQrFormOptions,
+  setQrEnabled,
+} from '../services/qrService'
+import type { QrDetail, QrFilters, QrFormOption, QrList, QrRow, QrStatusChip } from '../services/qrService'
 
-type Chip = 'All' | 'Enabled' | 'Disabled'
+type Chip = QrStatusChip
 const chips: Chip[] = ['All', 'Enabled', 'Disabled']
+
+const ALL_BRANCHES = 'Branch: All branches'
+const ALL_FORMS = 'Form: All forms'
+const PAGE_SIZE = 8
 
 const head =
   'flex h-10 items-center gap-1 border-b border-line bg-canvas px-4 text-xs leading-4 font-semibold whitespace-nowrap text-content-secondary'
 const cell = 'flex h-[60px] items-center gap-2 overflow-hidden px-4'
+
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : 'Something went wrong. Please try again.'
 
 function QrStatus({ enabled }: { enabled: boolean }) {
   return enabled ? (
@@ -64,59 +73,215 @@ function DetailRow({ label, children }: { label: string; children: React.ReactNo
   )
 }
 
-/** Tenant admin "QR codes" tab (Figma nodes 42:5477, 227:8177, 227:8510, 227:8803). Sample data. */
-export function QrCodesPage() {
-  const [enabled, setEnabled] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(qrCodes.map((q) => [q.id, q.enabled])),
-  )
+interface QrCodesPageProps {
+  /**
+   * 'tenant' (default) is the tenant admin's tab: every code of the company, to review, preview and enable or
+   * disable. 'branch' is the branch manager's page: only their own branch's codes, plus generating new ones.
+   */
+  mode?: 'tenant' | 'branch'
+}
+
+/**
+ * QR codes (Figma nodes 42:5477, 227:8177, 227:8510, 227:8803 for the tenant admin). The data comes from
+ * feedback-service. The branch manager's page has no Figma frame: it reuses this layout and adds "Generate QR code".
+ */
+export function QrCodesPage({ mode = 'tenant' }: QrCodesPageProps) {
+  const branchMode = mode === 'branch'
+
   const [chip, setChip] = useState<Chip>('All')
   const [search, setSearch] = useState('')
-  const [branch, setBranch] = useState(qrBranchOptions[0])
-  const [form, setForm] = useState(qrFormOptions[0])
+  const [branch, setBranch] = useState(ALL_BRANCHES)
+  const [form, setForm] = useState(ALL_FORMS)
   const [page, setPage] = useState(1)
-  const [preview, setPreview] = useState<QrCode | null>(null)
-  const [disabling, setDisabling] = useState<QrCode | null>(null)
+  const [reload, setReload] = useState(0)
 
-  const filtered = chip !== 'All' || search !== '' || branch !== qrBranchOptions[0] || form !== qrFormOptions[0]
+  const [data, setData] = useState<QrList | null>(null)
+  const [filters, setFilters] = useState<QrFilters>({ branches: [], forms: [] })
+  const [loadError, setLoadError] = useState('')
+  const [actionError, setActionError] = useState('')
 
-  const rows = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return qrCodes.filter(
-      (c) =>
-        (chip === 'All' || (chip === 'Enabled') === enabled[c.id]) &&
-        (!q || c.name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q)) &&
-        (branch === qrBranchOptions[0] || c.branch === branch) &&
-        (form === qrFormOptions[0] || c.form === form),
+  const [preview, setPreview] = useState<QrRow | null>(null)
+  const [detail, setDetail] = useState<QrDetail | null>(null)
+  const [disabling, setDisabling] = useState<QrRow | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const [generating, setGenerating] = useState(false)
+  const [formOptions, setFormOptions] = useState<QrFormOption[] | null>(null)
+  const [genName, setGenName] = useState('')
+  const [genForm, setGenForm] = useState('')
+  const [genErrors, setGenErrors] = useState<Record<string, string>>({})
+
+  const branchId = filters.branches.find((b) => b.name === branch)?.id ?? ''
+  const formId = filters.forms.find((f) => f.name === form)?.id ?? ''
+  const filtered = chip !== 'All' || search !== '' || branchId !== '' || formId !== ''
+
+  // The list. Searching waits a moment after the last key so each letter does not cost a request.
+  useEffect(() => {
+    let cancelled = false
+    const timer = setTimeout(
+      () => {
+        listQrCodes({ search, branchId, formId, status: chip, page, pageSize: PAGE_SIZE })
+          .then((list) => {
+            if (cancelled) return
+            setData(list)
+            setLoadError('')
+          })
+          .catch((error) => {
+            if (!cancelled) setLoadError(messageOf(error))
+          })
+      },
+      search ? 250 : 0,
     )
-  }, [chip, search, branch, form, enabled])
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [search, branchId, formId, chip, page, reload])
 
-  // The chips count every QR code in the company; the table holds the first page of them.
-  const delta = qrCodes.filter((c) => enabled[c.id]).length - qrCodes.filter((c) => c.enabled).length
-  const counts: Record<Chip, number> = {
-    All: qrChipCounts.all,
-    Enabled: qrChipCounts.enabled + delta,
-    Disabled: qrChipCounts.disabled - delta,
+  // The branch and form choices for the filters.
+  useEffect(() => {
+    let cancelled = false
+    listQrFilters()
+      .then((result) => {
+        if (!cancelled) setFilters(result)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [reload])
+
+  // The picture of the code being previewed.
+  const previewId = preview?.id
+  useEffect(() => {
+    if (!previewId) return
+    let cancelled = false
+    getQrCode(previewId)
+      .then((result) => {
+        if (!cancelled) setDetail(result)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [previewId])
+  const shown = detail && detail.row.id === previewId ? detail : null
+
+  // The forms a new code can be generated for, loaded when the dialog opens.
+  useEffect(() => {
+    if (!generating) return
+    let cancelled = false
+    listQrFormOptions()
+      .then((options) => {
+        if (cancelled) return
+        setFormOptions(options)
+        setGenForm((current) => current || (options[0] ? `${options[0].name} ${options[0].version}` : ''))
+      })
+      .catch((error) => {
+        if (!cancelled) setGenErrors({ formId: messageOf(error) })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [generating])
+
+  const rows = data?.items ?? []
+  const counts = data?.counts ?? { all: 0, enabled: 0, disabled: 0 }
+  const chipCounts: Record<Chip, number> = { All: counts.all, Enabled: counts.enabled, Disabled: counts.disabled }
+
+  const change = (apply: () => void) => {
+    apply()
+    setPage(1)
   }
 
-  const toggle = (c: QrCode) => (enabled[c.id] ? setDisabling(c) : setEnabled((s) => ({ ...s, [c.id]: true })))
-  const confirmDisable = () => {
-    if (disabling) setEnabled((s) => ({ ...s, [disabling.id]: false }))
-    setDisabling(null)
-    setPreview(null)
+  const enable = async (code: QrRow) => {
+    setActionError('')
+    try {
+      await setQrEnabled(code.id, true)
+      setReload((n) => n + 1)
+    } catch (error) {
+      setActionError(messageOf(error))
+    }
+  }
+  const toggle = (code: QrRow) => (code.enabled ? setDisabling(code) : void enable(code))
+  const confirmDisable = async () => {
+    if (!disabling) return
+    setBusy(true)
+    setActionError('')
+    try {
+      await setQrEnabled(disabling.id, false)
+      setReload((n) => n + 1)
+      setDisabling(null)
+      setPreview(null)
+    } catch (error) {
+      setActionError(messageOf(error))
+      setDisabling(null)
+    } finally {
+      setBusy(false)
+    }
   }
 
-  const summary = filtered
-    ? `Showing ${rows.length ? `1–${rows.length}` : '0'} of ${rows.length} QR codes`
-    : `Showing 1–${rows.length} of ${totalQrCodes} QR codes across 32 branches`
+  const download = async (code: QrRow) => {
+    setActionError('')
+    try {
+      await downloadQrImage(code)
+    } catch (error) {
+      setActionError(messageOf(error))
+    }
+  }
+
+  const openGenerate = () => {
+    setGenName('')
+    setGenForm('')
+    setGenErrors({})
+    setFormOptions(null)
+    setGenerating(true)
+  }
+  const generate = async () => {
+    const chosen = formOptions?.find((o) => `${o.name} ${o.version}` === genForm)
+    setBusy(true)
+    setGenErrors({})
+    try {
+      const created = await createQrCode({ name: genName, formId: chosen?.id ?? '' })
+      setGenerating(false)
+      setDetail(created)
+      setPreview(created.row)
+      setReload((n) => n + 1)
+    } catch (error) {
+      setGenErrors(error instanceof ApiError && Object.keys(error.fieldErrors).length > 0 ? error.fieldErrors : { form: messageOf(error) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const first = (page - 1) * PAGE_SIZE + 1
+  const summary =
+    rows.length === 0
+      ? 'Showing 0 of 0 QR codes'
+      : `Showing ${first}–${first + rows.length - 1} of ${data?.total ?? rows.length} QR codes` +
+        (!filtered && !branchMode && filters.branches.length > 0
+          ? ` across ${filters.branches.length} ${filters.branches.length === 1 ? 'branch' : 'branches'}`
+          : '')
+
+  const formChoices = (formOptions ?? []).map((o) => `${o.name} ${o.version}`)
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl leading-8 font-semibold tracking-[-0.12px]">QR codes</h1>
-        <p className="text-sm leading-5 text-content-secondary">
-          QR codes generated by Branch Managers across all branches. Review, preview and enable or disable them —
-          branches generate and name their own codes.
-        </p>
+      <header className="flex items-center gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h1 className="text-2xl leading-8 font-semibold tracking-[-0.12px]">QR codes</h1>
+          <p className="text-sm leading-5 text-content-secondary">
+            {branchMode
+              ? 'Generate QR codes for the tables and areas of your branch. Each code opens one feedback form, and you can disable a code at any time.'
+              : 'QR codes generated by Branch Managers across all branches. Review, preview and enable or disable them — branches generate and name their own codes.'}
+          </p>
+        </div>
+        {branchMode && (
+          <Button onClick={openGenerate}>
+            <Plus size={18} aria-hidden />
+            Generate QR code
+          </Button>
+        )}
       </header>
 
       <div className="flex h-[100px] items-center gap-3">
@@ -125,31 +290,24 @@ export function QrCodesPage() {
           placeholder="Search QR name or ID…"
           aria-label="Search QR codes"
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value)
-            setPage(1)
-          }}
+          onChange={(e) => change(() => setSearch(e.target.value))}
         />
-        <div className="w-[210px] shrink-0">
-          <Select
-            aria-label="Branch"
-            options={qrBranchOptions}
-            value={branch}
-            onChange={(e) => {
-              setBranch(e.target.value)
-              setPage(1)
-            }}
-          />
-        </div>
+        {!branchMode && (
+          <div className="w-[210px] shrink-0">
+            <Select
+              aria-label="Branch"
+              options={[ALL_BRANCHES, ...filters.branches.map((b) => b.name)]}
+              value={branch}
+              onChange={(e) => change(() => setBranch(e.target.value))}
+            />
+          </div>
+        )}
         <div className="w-[230px] shrink-0">
           <Select
             aria-label="Feedback form"
-            options={qrFormOptions}
+            options={[ALL_FORMS, ...filters.forms.map((f) => f.name)]}
             value={form}
-            onChange={(e) => {
-              setForm(e.target.value)
-              setPage(1)
-            }}
+            onChange={(e) => change(() => setForm(e.target.value))}
           />
         </div>
         <div className="min-w-0 flex-1" />
@@ -158,16 +316,19 @@ export function QrCodesPage() {
             <FilterChip
               key={c}
               label={c}
-              count={counts[c]}
+              count={chipCounts[c]}
               selected={chip === c}
-              onClick={() => {
-                setChip(c)
-                setPage(1)
-              }}
+              onClick={() => change(() => setChip(c))}
             />
           ))}
         </div>
       </div>
+
+      {(loadError || actionError) && (
+        <p role="alert" className="text-sm leading-5 text-danger-fg">
+          {loadError || actionError}
+        </p>
+      )}
 
       <section className="flex flex-col overflow-hidden rounded-xl border border-line bg-surface">
         <div role="table" aria-label="QR codes">
@@ -183,7 +344,7 @@ export function QrCodesPage() {
             <div role="columnheader" className={cn(head, 'w-[52px] shrink-0')} />
           </div>
           {rows.map((c) => {
-            const on = enabled[c.id]
+            const on = c.enabled
             return (
               <div
                 key={c.id}
@@ -209,7 +370,7 @@ export function QrCodesPage() {
                     >
                       {c.name}
                     </button>
-                    <p className="truncate font-mono text-xs leading-4 font-medium text-content-tertiary">{c.id}</p>
+                    <p className="truncate font-mono text-xs leading-4 font-medium text-content-tertiary">{c.code}</p>
                   </div>
                 </div>
                 <div className={cn(cell, 'w-[110px] shrink-0')}>
@@ -245,11 +406,17 @@ export function QrCodesPage() {
             )
           })}
         </div>
-        {rows.length === 0 && (
-          <p className="px-5 py-10 text-center text-sm leading-5 text-content-secondary">No QR codes match these filters.</p>
+        {data && rows.length === 0 && (
+          <p className="px-5 py-10 text-center text-sm leading-5 text-content-secondary">
+            {filtered
+              ? 'No QR codes match these filters.'
+              : branchMode
+                ? 'No QR codes yet. Generate one for a table or area of your branch.'
+                : 'No QR codes yet. Branch Managers generate them for their branches.'}
+          </p>
         )}
         <div className="px-5 py-3">
-          <Pagination summary={summary} page={page} pageCount={filtered ? 1 : qrPageCount} onPageChange={setPage} />
+          <Pagination summary={summary} page={page} pageCount={data?.pageCount ?? 1} onPageChange={setPage} />
         </div>
       </section>
 
@@ -270,7 +437,13 @@ export function QrCodesPage() {
             <Button variant="outline" className="font-semibold!" onClick={() => setPreview(null)}>
               Close
             </Button>
-            {preview && enabled[preview.id] && (
+            {preview && (
+              <Button variant="outline" className="font-semibold!" onClick={() => void download(preview)}>
+                <Download size={18} aria-hidden />
+                Download PNG
+              </Button>
+            )}
+            {preview && (shown?.row.enabled ?? preview.enabled) && (
               <Button variant="destructive" className="font-semibold!" onClick={() => setDisabling(preview)}>
                 Disable QR code
               </Button>
@@ -281,29 +454,34 @@ export function QrCodesPage() {
         {preview && (
           <>
             <p className="text-sm leading-5 text-content-secondary">
-              {preview.id} · generated by {preview.createdBy.name} ({preview.createdByRole}, {preview.branchFull})
+              {preview.code} · generated by {preview.createdBy.name} ({preview.createdByRole}, {preview.branch})
             </p>
             <div className="flex items-start gap-6">
               <div className="flex shrink-0 flex-col items-center gap-2 rounded-lg border border-line p-5">
                 <div className="flex size-40 items-center justify-center">
-                  <QrIcon size={140} strokeWidth={1.5} aria-hidden />
+                  {shown?.svg ? (
+                    // Drawn by feedback-service from numbers only, so it holds nothing a person typed.
+                    <div role="img" aria-label={`QR code ${preview.code}`} className="size-40 [&>svg]:size-full" dangerouslySetInnerHTML={{ __html: shown.svg }} />
+                  ) : (
+                    <QrIcon size={140} strokeWidth={1.5} aria-hidden />
+                  )}
                 </div>
                 <p className="text-sm leading-5 font-semibold whitespace-nowrap">{preview.name}</p>
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-3">
                 <DetailRow label="QR ID">
-                  <span className="font-mono text-xs leading-4 font-medium">{preview.id}</span>
+                  <span className="font-mono text-xs leading-4 font-medium">{preview.code}</span>
                 </DetailRow>
-                <DetailRow label="Branch">{preview.branchFull}</DetailRow>
+                <DetailRow label="Branch">{preview.branch}</DetailRow>
                 <DetailRow label="Feedback form">{preview.form}</DetailRow>
                 <DetailRow label="Created by">
                   {preview.createdBy.name} · {preview.createdByRole}
                 </DetailRow>
                 <DetailRow label="Created">{preview.created}</DetailRow>
                 <DetailRow label="Status">
-                  <QrStatus enabled={enabled[preview.id]} />
+                  <QrStatus enabled={shown?.row.enabled ?? preview.enabled} />
                 </DetailRow>
-                <DetailRow label="Scans (30 days)">{preview.scans.toLocaleString('en-US')}</DetailRow>
+                <DetailRow label="Scans (30 days)">{(shown?.row.scans ?? preview.scans).toLocaleString('en-US')}</DetailRow>
               </div>
             </div>
           </>
@@ -320,7 +498,7 @@ export function QrCodesPage() {
             <Button variant="outline" className="font-semibold!" onClick={() => setDisabling(null)}>
               Cancel
             </Button>
-            <Button variant="destructive" className="font-semibold!" onClick={confirmDisable}>
+            <Button variant="destructive" className="font-semibold!" loading={busy} onClick={() => void confirmDisable()}>
               Disable QR code
             </Button>
           </>
@@ -338,10 +516,57 @@ export function QrCodesPage() {
             <div className="min-w-0 flex-1 whitespace-nowrap">
               <p className="text-sm leading-5 font-semibold">{disabling.name}</p>
               <p className="text-xs leading-4 text-content-tertiary">
-                {disabling.id} · {disabling.form}
+                {disabling.code} · {disabling.form}
               </p>
             </div>
           </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={generating}
+        title="Generate QR code"
+        topClass="pt-40"
+        onClose={() => setGenerating(false)}
+        footer={
+          <>
+            <Button variant="outline" className="font-semibold!" onClick={() => setGenerating(false)}>
+              Cancel
+            </Button>
+            <Button
+              className="font-semibold!"
+              loading={busy}
+              disabled={formOptions !== null && formChoices.length === 0}
+              onClick={() => void generate()}
+            >
+              Generate
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm leading-5 text-content-secondary">
+          The code is made for your branch. Guests who scan it open the feedback form you choose.
+        </p>
+        <Input
+          label="Name"
+          placeholder="For example, Dining Area"
+          value={genName}
+          maxLength={120}
+          error={genErrors.name}
+          onChange={(e) => setGenName(e.target.value)}
+        />
+        <Select
+          label="Feedback form"
+          options={formChoices.length > 0 ? formChoices : [formOptions === null ? 'Loading forms…' : 'No published forms yet']}
+          value={genForm}
+          disabled={formChoices.length === 0}
+          error={genErrors.formId ?? genErrors.form}
+          onChange={(e) => setGenForm(e.target.value)}
+        />
+        {formOptions !== null && formChoices.length === 0 && (
+          <p className="text-xs leading-4 text-content-secondary">
+            Ask your Tenant Admin to publish a feedback form first.
+          </p>
         )}
       </Modal>
     </div>

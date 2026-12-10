@@ -33,6 +33,8 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.POST, "/api/v1/tenants/register", "/api/v1/tenants/verify-email",
 						"/api/v1/tenants/resend-verification").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/v1/invitations/accept").permitAll()
+				// A branch manager may only create the account of a new staff member (checked in EmployeeAccountService).
+				.requestMatchers(HttpMethod.PUT, "/api/v1/employee-accounts/*").hasAnyRole("TENANT_ADMIN", "BRANCH_MANAGER")
 				.requestMatchers("/api/v1/employee-accounts/**").hasRole("TENANT_ADMIN")
 				.anyRequest().authenticated())
 			.exceptionHandling((errors) -> errors

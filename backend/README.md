@@ -23,6 +23,7 @@ backend/
   db/init/                  one SQL file per service: its schema and database user
   tenant-service/           registration, tenants, tenant users (port 8081)
   org-service/              branches, employees, hierarchy for the tenant dashboard (port 8082)
+  feedback-service/         feedback forms and their versions (port 8083)
   gateway/                  planned (port 8080)
 ```
 
@@ -109,7 +110,7 @@ Found with a live call: Asgardeo refuses a plain user name ("User store is read 
 
 The machine application "ResolveX Backend" needs these scopes on the **SCIM2 Users API (`/scim2/Users`)**: `internal_user_mgt_create`, `internal_user_mgt_delete` and `internal_user_mgt_update`. The delete scope undoes a failed registration and removes an employee's account; the **update** scope (new) lets an invited employee choose their password. Authorize it in the Asgardeo console (API Authorization, SCIM2 Users, add the scope to the machine application) before using employee invitations.
 
-**Employee accounts and invitations (tenant-service).** `PUT /api/v1/employee-accounts/{employeeId}` (body `name`, `email`, `role` = `BRANCH_MANAGER` or `STAFF`), `DELETE /api/v1/employee-accounts/{employeeId}` and `POST /api/v1/employee-accounts/{employeeId}/invitation` (send the link again) are for tenant administrators only; the company always comes from their token. A new account is created at Asgardeo with a long random placeholder password that nobody sees, and an invitation is issued. For now the invitation link is **written to the tenant-service log** (`EMPLOYEE INVITE: ... Set-password link`) instead of being emailed (`LoggingInvitationSender`; replace it with a real sender before going live, and keep that log private because the link lets its holder set the password). The link opens the web app's "Set a new password" page (`/reset-password?token=...`), which calls the public `POST /api/v1/invitations/accept` (`token`, `password`): it sets the password at Asgardeo, confirms the email, and the link cannot be used again. Links expire after 7 days (`resolvex.invitation.ttl`). Table `user_invitations` stores only a hash of each token. Its client id and secret go in `.env` as `ASGARDEO_M2M_CLIENT_ID` and `ASGARDEO_M2M_CLIENT_SECRET`.
+**Employee accounts and invitations (tenant-service).** `PUT /api/v1/employee-accounts/{employeeId}` (body `name`, `email`, `role` = `BRANCH_MANAGER` or `STAFF`), `DELETE /api/v1/employee-accounts/{employeeId}` and `POST /api/v1/employee-accounts/{employeeId}/invitation` (send the link again) are for tenant administrators, with one exception: a `BRANCH_MANAGER` may call the `PUT` to create a **new `STAFF`** account (403 for any other role, or when the account already exists, so they can never change, delete or re-invite one). The company always comes from the caller's token. A new account is created at Asgardeo with a long random placeholder password that nobody sees, and an invitation is issued. For now the invitation link is **written to the tenant-service log** (`EMPLOYEE INVITE: ... Set-password link`) instead of being emailed (`LoggingInvitationSender`; replace it with a real sender before going live, and keep that log private because the link lets its holder set the password). The link opens the web app's "Set a new password" page (`/reset-password?token=...`), which calls the public `POST /api/v1/invitations/accept` (`token`, `password`): it sets the password at Asgardeo, confirms the email, and the link cannot be used again. Links expire after 7 days (`resolvex.invitation.ttl`). Table `user_invitations` stores only a hash of each token. Its client id and secret go in `.env` as `ASGARDEO_M2M_CLIENT_ID` and `ASGARDEO_M2M_CLIENT_SECRET`.
 
 ## Email verification
 
@@ -175,6 +176,67 @@ mvn spring-boot:run
 ```
 
 The database schema comes from `db/init/02-org.sql`. On a data volume that already exists, apply it once by hand: `docker exec -i resolvex-postgres psql -U resolvex -d resolvex < db/init/02-org.sql`. Settings and `.env` work as for tenant-service (`org-service/.env.example`).
+
+**Branch manager lookup.** `GET /api/v1/my-branch` and the paths under it are all a `BRANCH_MANAGER` may call here (everything else stays Tenant Admin only). It answers `{ id, name, status }` for the branch the caller manages, found from their sign-in email among the company's employees marked Branch Manager and not removed; 404 when there is none. Other services (feedback-service for QR codes) use it to learn the caller's branch.
+
+**Branch manager employees.** For a `BRANCH_MANAGER` only. The branch always comes from who is signed in, never from the request.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/my-branch/employees` | The branch's employees, without the Branch Manager's own record. Query: `search`, `designation`, `level`, `status`, `sort`, `direction`, `page`, `pageSize`. A `branchId` is ignored. |
+| `GET /api/v1/my-branch/employees/{id}/profile` | One employee's profile; 404 for someone at another branch. |
+| `GET /api/v1/my-branch/designations` | The designations that can be given, grouped by level. |
+| `POST /api/v1/my-branch/employees` | Body `name`, `email`, `designation`, `status`. Adds a staff member to the manager's own branch and invites them. A Branch Manager cannot be added; a `branchId` or `branchManager` sent is ignored; an email already used in the company gives 409. |
+
+## feedback-service (feedback forms)
+
+Owns the `feedback` schema (user `feedback_svc`, port 8083) and serves the Tenant admin tab Feedback forms and its form builder. Who may call and how it knows the tenant work exactly as in org-service (token check, then tenant-service `GET /api/v1/me`). Another company's form gives 404.
+
+**Versions.** A form (`feedback.forms`, Active or Inactive) has numbered versions (`feedback.form_versions`): at most one **Draft** (being edited) and one **Published** (live) at a time, which the database enforces. Publishing turns the draft into the live version and **retires** the previous one. A published version never changes, so a response always points at exactly the questions the customer saw. The questions are stored as JSON on the version.
+
+**Two levels of checks** (`QuestionRules`). Autosave accepts unfinished work (empty question text, a dropdown without options) but checks the structure: a name of at most 120 characters, at most 50 questions with unique ids and known types, at most 20 options. Publish also requires at least one question that is not a section break, text on every question, and at least 2 distinct, non-empty options on Multiple choice, Dropdown and Choice tiles. A failure is 400 with `errors` keyed `name`, `questions` or `questions[<index>].<field>`.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/forms?status=&search=&sort=&direction=` | The list. `status`: `All`, `Published`, `Draft`, `Inactive`. `sort`: `name`, `status`, `responses`, `completion`, `updated` (without one the newest come first). A live form with a newer draft is two rows (`v4` and `v5 draft`); `formId` opens the builder. `scope`, `responses`, `completion` stay null until QR codes and submissions exist. Returns `items`, `total`, `counts`. |
+| `POST /api/v1/forms` | New form with Draft v1. Body optional: `name` (default "Untitled form"), `questions`. 201. |
+| `GET /api/v1/forms/{id}` | The form for the builder: `status`, `active`, `draft`, `live`. |
+| `PUT /api/v1/forms/{id}/draft` | Autosave: the whole draft, `{ name, questions }`. If only a live version exists, this opens the next draft (v5 after v4). |
+| `POST /api/v1/forms/{id}/publish` | The draft goes live and the old live version is retired. 400 with `errors` when not ready, 409 when there is no draft, 409 when two tabs saved or published at the same moment. |
+| `PUT /api/v1/forms/{id}/status` | `{ "active": false }` deactivates (the form shows as Inactive and customers can no longer open it), `{ "active": true }` activates again. |
+| `GET /public/v1/forms/{id}` | **No sign-in.** What a customer's form page reads: the live version only (`id`, `versionId`, `version`, `name`, `questions`), nothing about the tenant or drafts. A form that is inactive, never published or unknown gives the same 404 "This form is not available". |
+
+Run it (after `docker compose up -d`, and with tenant-service running):
+
+```bash
+cd backend/feedback-service
+mvn spring-boot:run
+```
+
+Java 21 is required. The schema user comes from `db/init/03-feedback.sql` (apply it by hand on an existing data volume, as for org-service); the tables are created by Flyway (`src/main/resources/db/migration`). Settings and `.env` work as for tenant-service (`feedback-service/.env.example`).
+
+### QR codes (feedback-service)
+
+A QR code opens one feedback form for one branch. **A Branch Manager generates it** for the branch they run; the **Tenant Admin** sees every code of the company and can preview, download, enable or disable them (the Tenant Admin does not generate). A code is never deleted: disabling keeps its scans and complaints.
+
+**Who may call.** `POST /api/v1/qr-codes` needs `BRANCH_MANAGER`. The other `/api/v1/qr-codes` endpoints accept `TENANT_ADMIN` and `BRANCH_MANAGER`; a Branch Manager only ever sees and changes the codes of their own branch (another branch's code answers 404). `STAFF` and everyone else get 403. The rest of `/api/v1/**` stays Tenant Admin only.
+
+**Which branch.** It is never sent by the web app. feedback-service asks org-service `GET /api/v1/my-branch` with the caller's own token. org-service finds the Branch Manager's employee record by their sign-in email within their company (a Branch Manager role also needs a matching, not removed, employee marked Branch Manager) and answers `{ id, name, status }`. No manager record gives 403 here; org-service down gives 503.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/v1/qr-codes` | Branch Manager only. Body `{ name, formId }`. The form must belong to the company, be active and have a live version, else 400 `errors.formId`. A name is unique inside a branch (409 `errors.name`). 201 with the code and its picture. |
+| `GET /api/v1/qr-codes?search=&branchId=&formId=&status=&page=&pageSize=` | The list (`status`: `All`, `Enabled`, `Disabled`; default page size 8). Returns `items`, `total`, `pageCount` and `counts` (`all`, `enabled`, `disabled`) for everything the caller may see. |
+| `GET /api/v1/qr-codes/filters` | The branches and forms that have codes the caller can see, for the filter lists. |
+| `GET /api/v1/qr-codes/form-options` | The forms a code can be generated for. |
+| `GET /api/v1/qr-codes/{id}` | One code with `scanUrl` and `svg` (the picture drawn by the server, numbers only). |
+| `PUT /api/v1/qr-codes/{id}/status` | `{ "enabled": false }` disables, `{ "enabled": true }` enables. |
+| `GET /api/v1/qr-codes/{id}/image?format=png\|svg&size=768` | The picture to print or save, as a download. |
+| `GET /public/v1/qr/{code}` | **No sign-in.** What a customer's phone reads after scanning: the branch name and the live form (`formId`, `versionId`, `version`, `name`, `questions`), nothing about the company or who generated the code. A code that is unknown, disabled or tied to an inactive or unpublished form all give the same 404 "This QR code is not available". Each success is counted as a scan. |
+
+A readable id such as `QR-COL-0001` is made from the first three letters of the branch name and counts up per company. A code holds the address `<CUSTOMER_WEB_BASE_URL>/f/<public code>`; the public code is 128 random bits, so another code's link cannot be guessed. Settings in `application.yml` (override in `.env`): `ORG_SERVICE_URL` (default `http://localhost:8082`) and `CUSTOMER_WEB_BASE_URL` (default `http://localhost:5175`).
+
+**Data isolation.** Tables `qr_codes` and `qr_scans` (migration `V2__create_qr_codes.sql`) have `tenant_id` on every row and every query filters by it; the tenant comes only from the verified caller. The database itself also refuses a QR code that points at another company's form (the foreign key to `forms` includes `tenant_id`). The branch belongs to org-service, so `branch_id` is a plain value with no foreign key and no cross-schema query; `branch_name` is a copy taken when the code is generated.
 
 ## Conventions
 

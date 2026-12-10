@@ -74,8 +74,9 @@ The plan flow is Choose Plan (`/choose-plan`), Payment (`/payment`), then Onboar
 | TA · Branches, Add Branch, Branch Detail | `/tenant/branches` | Placeholder | `GET /branches`, `POST /branches`, `GET /branches/{id}`, `PUT /branches/{id}`, `DELETE /branches/{id}` |
 | TA · Employees, Add / Edit / Remove Employee | `/tenant/employees` | Placeholder | `GET /employees`, `POST /employees`, `GET /employees/{id}`, `PUT /employees/{id}`, `DELETE /employees/{id}` |
 | TA · Hierarchy | `/tenant/hierarchy` | Placeholder | `GET /hierarchy`, `PUT /hierarchy` |
-| TA · Feedback Forms, Form Builder | `/tenant/feedback-forms` | Placeholder | `GET /forms`, `POST /forms`, `GET /forms/{id}`, `PUT /forms/{id}`, `POST /forms/{id}/publish`, `GET /forms/{id}/versions` |
-| TA · QR Codes, QR Code Preview, Disable QR Code | `/tenant/qr-codes` | Placeholder | `GET /qr-codes`, `PATCH /qr-codes/{id}` |
+| TA · Feedback Forms, Form Builder | `/tenant/feedback-forms`, `/tenant/feedback-forms/:formId` | Built, connected to feedback-service (`VITE_FEEDBACK_API_URL`, default `http://localhost:8083`; sample data with `VITE_FEEDBACK_MOCK=true`). The builder autosaves 0.8 s after each change and Publish makes the draft live. Version history, Preview and the row menu are not connected yet. | `GET /forms`, `POST /forms`, `GET /forms/{id}`, `PUT /forms/{id}/draft`, `POST /forms/{id}/publish`, `PUT /forms/{id}/status` |
+| TA · QR Codes, QR Code Preview, Disable QR Code | `/tenant/qr-codes` | Built, connected to feedback-service (sample data with `VITE_QR_MOCK=true`). Lists every code of the company with search, branch, form and status filters, preview with the QR picture, download PNG, enable and disable. | `GET /qr-codes`, `GET /qr-codes/filters`, `GET /qr-codes/{id}`, `PUT /qr-codes/{id}/status`, `GET /qr-codes/{id}/image` |
+| BM · QR Codes | `/branch/qr-codes` | Built, connected to feedback-service. Same page as the Tenant Admin tab, limited to the manager's own branch, plus Generate QR code. No Figma frame yet: it reuses the tab layout. | `POST /qr-codes`, `GET /qr-codes/form-options` and the endpoints above |
 | TA · SLA Policies | `/tenant/sla-policies` | Placeholder | `GET /sla-policies`, `PUT /sla-policies` |
 | TA · Analytics | `/tenant/analytics` | Placeholder | `GET /analytics/overview`, `GET /analytics/branches`, `GET /analytics/staff` |
 | TA · Reports | `/tenant/reports` | Placeholder | `GET /reports`, `GET /reports/{id}/export?format=pdf\|csv` |
@@ -93,7 +94,7 @@ The plan flow is Choose Plan (`/choose-plan`), Payment (`/payment`), then Onboar
 | BM · Resolution Approvals | `/branch/approvals` | Placeholder | `GET /approvals`, `POST /approvals/{id}/decision` |
 | BM · Escalation Inbox | `/branch/escalations` | Placeholder | `GET /escalations` |
 | BM · Staff & Workload | `/branch/staff` | Placeholder | `GET /analytics/staff` |
-| BM · Employees, Add Employee, Employee Detail | `/branch/employees` | Placeholder | `GET /employees`, `POST /employees`, `GET /employees/{id}` |
+| BM · Employees, Add Employee, Employee Detail | `/branch/employees` | Built, connected to org-service: the manager's own branch only. Breaks (Approve Break, Back to Shift) are not stored by the backend yet. | `GET /my-branch`, `GET /my-branch/employees`, `POST /my-branch/employees`, `GET /my-branch/employees/{id}/profile`, `GET /my-branch/designations` |
 | BM · QR Codes, Generate QR Codes, Rename QR Code | `/branch/qr-codes` | Placeholder | `GET /qr-codes`, `POST /qr-codes`, `PATCH /qr-codes/{id}` |
 | BM · Branch Analytics | `/branch/analytics` | Placeholder | `GET /analytics/branches` |
 
