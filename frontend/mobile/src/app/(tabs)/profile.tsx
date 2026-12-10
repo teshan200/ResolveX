@@ -17,7 +17,7 @@ import { formatShiftRange } from '@/utils/profile';
 const FIGMA_STATUS_BAR_HEIGHT = 44;
 
 export default function ProfileScreen() {
-  const { signOut } = useSession();
+  const { user, signOut } = useSession();
   const { availability, requestUnavailability } = useAvailability();
   const { status, profile, reload } = useProfile();
 
@@ -34,7 +34,8 @@ export default function ProfileScreen() {
         {status === 'ready' && profile ? (
           <>
             <IdentityCard
-              staff={profile.staff}
+              // Only the name comes from the account so far; the rest is still sample data.
+              staff={{ ...profile.staff, fullName: user?.name || profile.staff.fullName }}
               shiftStatus={getShiftStatusLabel(availability, formatShiftRange(profile.shift))}
             />
             <BreakCard availability={availability} onRequestBreak={requestUnavailability} />

@@ -8,6 +8,7 @@ import { StatCard } from '@/components/home/stat-card';
 import { TicketCard } from '@/components/tickets/ticket-card';
 import { Brand, InterFonts, Spacing, TicketColors } from '@/constants/theme';
 import { useHomeSummary } from '@/hooks/use-home-summary';
+import { useSession } from '@/hooks/use-session';
 import type { HomeSummary } from '@/types/home';
 import { formatShiftEnd, getGreeting } from '@/utils/home';
 import { TICKET_ACTION_HANDLERS, openTicket } from '@/utils/ticket-navigation';
@@ -45,12 +46,14 @@ export default function HomeScreen() {
 
 function HomeContent({ summary }: { summary: HomeSummary }) {
   const { staff, shift, stats, urgentTickets } = summary;
+  const { user } = useSession();
+  const firstName = user?.name?.trim().split(/\s+/)[0] || staff.firstName;
 
   return (
     <>
       <View style={styles.greeting}>
         <Text style={styles.greetingTitle}>
-          {getGreeting()}, {staff.firstName}
+          {getGreeting()}, {firstName}
         </Text>
         <View style={styles.meta}>
           <Image
