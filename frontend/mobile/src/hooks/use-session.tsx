@@ -5,9 +5,11 @@ import type { ReactNode } from 'react';
 import { SESSION_TIMEOUT_MS } from '@/constants/session';
 import { AuthError, signInWithPassword } from '@/services/auth/asgardeo';
 import { accessProblem, fetchMe } from '@/services/auth/me';
+import { clearSession, restoreSession, saveSession } from '@/services/auth/session';
 import type { Me } from '@/types/auth';
 
-export type SessionStatus = 'signedOut' | 'active' | 'expired';
+/** `restoring` only lasts while a remembered sign-in is being checked at startup. */
+export type SessionStatus = 'restoring' | 'signedOut' | 'active' | 'expired';
 
 type SessionContextValue = {
   status: SessionStatus;
@@ -15,34 +17,54 @@ type SessionContextValue = {
   user: Me | null;
   /**
    * Signs in and starts a session with a single deadline. Throws an AuthError, and starts nothing,
-   * when the password is wrong or the account cannot use the staff app.
+   * when the password is wrong or the account cannot use the staff app. With `remember`, the
+   * session survives restarting the app until its token expires.
    */
-  signIn: (email: string, password: string) => Promise<void>;
-  /** Clears the session and its timer. */
+  signIn: (email: string, password: string, remember: boolean) => Promise<void>;
+  /** Clears the session, its timer and the remembered sign-in. */
   signOut: () => void;
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [status, setStatus] = useState<SessionStatus>('signedOut');
+  const [status, setStatus] = useState<SessionStatus>('restoring');
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
 
   const [user, setUser] = useState<Me | null>(null);
 
-  const signIn = useCallback(async (email: string, password: string) => {
+  useEffect(() => {
+    let cancelled = false;
+    void restoreSession().then((restored) => {
+      if (cancelled) {
+        return;
+      }
+      if (restored) {
+        setUser(restored.user);
+        setExpiresAt(restored.expiresAt);
+      }
+      setStatus(restored ? 'active' : 'signedOut');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const signIn = useCallback(async (email: string, password: string, remember: boolean) => {
     const tokens = await signInWithPassword(email, password);
     const me = await fetchMe(tokens.accessToken);
     const problem = accessProblem(me);
     if (problem) {
       throw new AuthError(problem);
     }
+    await (remember ? saveSession(tokens) : clearSession());
     setUser(me);
     setExpiresAt(Date.now() + SESSION_TIMEOUT_MS);
     setStatus('active');
   }, []);
 
   const signOut = useCallback(() => {
+    void clearSession();
     setUser(null);
     setExpiresAt(null);
     setStatus('signedOut');
@@ -54,6 +76,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return;
     }
     const expire = () => {
+      void clearSession();
       setUser(null);
       setExpiresAt(null);
       setStatus('expired');

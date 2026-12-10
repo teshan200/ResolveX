@@ -91,7 +91,7 @@ export default function LoginScreen() {
     signInPending.current = true;
     setIsSigningIn(true);
     try {
-      await signIn(identifier, password);
+      await signIn(identifier, password, rememberDevice);
       router.replace('/home');
     } catch (error) {
       setSignInError(
