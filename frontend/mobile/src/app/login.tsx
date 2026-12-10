@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
   View,
 } from 'react-native';
 
@@ -47,7 +48,7 @@ export default function LoginScreen() {
   const [rememberDevice, setRememberDevice] = useState(true);
   const [focusedField, setFocusedField] = useState<FieldName | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
-  const passwordInputRef = useRef<TextInput>(null);
+  const passwordInputRef = useRef<TextInputInstance>(null);
 
   function handleIdentifierChange(text: string) {
     setIdentifier(text);
