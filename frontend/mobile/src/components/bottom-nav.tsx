@@ -9,7 +9,7 @@ import { useNotifications } from '@/hooks/use-notifications';
 import { formatBadgeCount } from '@/utils/notifications';
 
 /** Staff bottom navigation, rendered once by the (tabs) layout via the `tabBar` option. */
-export function BottomNav({ state, navigation, insets }: BottomTabBarProps) {
+export function BottomNav({ state, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const { unreadCount } = useNotifications();
 
   return (
@@ -27,13 +27,13 @@ export function BottomNav({ state, navigation, insets }: BottomTabBarProps) {
         const badgeLabel = item.name === 'alerts' ? formatBadgeCount(unreadCount) : null;
 
         const onPress = () => {
-          const event = navigation.emit({
+          const event = emitter.emit({
             type: 'tabPress',
             target: route.key,
             canPreventDefault: true,
           });
           if (!focused && !event.defaultPrevented) {
-            navigation.navigate(route.name, route.params);
+            navigateToTab(route.key);
           }
         };
 
