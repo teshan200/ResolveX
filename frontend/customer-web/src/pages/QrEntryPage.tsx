@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { AlertBanner, Button } from '../components/ui'
-import { FeedbackForm } from '../features/feedback/FeedbackForm'
+import type { Answers, ContactAnswer } from '../features/forms/answers'
+import { DynamicForm } from '../features/forms/DynamicForm'
 import type { PublicQr } from '../features/forms/types'
 import { ApiError } from '../services/apiClient'
 import { getPublicQr } from '../services/qrService'
 import { useHeaderBranding } from '../layout/headerBranding'
+import { registerCase } from '../mocks/cases'
+import type { FeedbackReceipt } from '../services/feedbackService'
 
 type LoadState =
   | { status: 'loading' }
@@ -16,6 +19,7 @@ type LoadState =
 // and sends the guest to the matching screen when that is not possible.
 export function QrEntryPage() {
   const { code = '' } = useParams()
+  const navigate = useNavigate()
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
 
@@ -66,6 +70,29 @@ export function QrEntryPage() {
     return <div aria-busy className="m-4 h-96 animate-pulse rounded-xl bg-muted" />
   }
 
+  const { qr } = load
+
+  // Placeholder until the next commit sends the answers to the service: it gives the success screen a
+  // demo case so the guest can carry on to tracking.
+  const handleSubmit = async (answers: Answers) => {
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    console.info('Mock: answers for form version', qr.versionId, answers)
+
+    const contact = qr.questions
+      .filter((question) => question.type === 'contact')
+      .map((question) => answers[question.id] as ContactAnswer)
+      .find((value) => value?.name || value?.contact)
+    const receipt: FeedbackReceipt = {
+      caseId: 'RX-1042',
+      branch: qr.branch,
+      table: null,
+      name: contact?.name || null,
+      email: contact?.contact.includes('@') ? contact.contact : null,
+    }
+    registerCase({ caseId: receipt.caseId, submittedAt: new Date().toISOString() })
+    navigate(`/feedback/${code}/success`, { state: receipt })
+  }
+
   // Keyed by code so a different QR starts with a fresh form.
-  return <FeedbackForm key={code} qrId={load.qr.code} />
+  return <DynamicForm key={code} questions={qr.questions} onSubmit={handleSubmit} />
 }
