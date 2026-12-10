@@ -24,6 +24,7 @@ backend/
   tenant-service/           registration, tenants, tenant users (port 8081)
   org-service/              branches, employees, hierarchy for the tenant dashboard (port 8082)
   feedback-service/         feedback forms and their versions (port 8083)
+  sla-service/              SLA policies per company (port 8085)
   gateway/                  planned (port 8080)
 ```
 
@@ -238,6 +239,30 @@ A QR code opens one feedback form for one branch. **A Branch Manager generates i
 A readable id such as `QR-COL-0001` is made from the first three letters of the branch name and counts up per company. A code holds the address `<CUSTOMER_WEB_BASE_URL>/f/<public code>`; the public code is 128 random bits, so another code's link cannot be guessed. Settings in `application.yml` (override in `.env`): `ORG_SERVICE_URL` (default `http://localhost:8082`) and `CUSTOMER_WEB_BASE_URL` (default `http://localhost:5175`).
 
 **Data isolation.** Tables `qr_codes` and `qr_scans` (migration `V2__create_qr_codes.sql`) have `tenant_id` on every row and every query filters by it; the tenant comes only from the verified caller. The database itself also refuses a QR code that points at another company's form (the foreign key to `forms` includes `tenant_id`). The branch belongs to org-service, so `branch_id` is a plain value with no foreign key and no cross-schema query; `branch_name` is a copy taken when the code is generated.
+
+## sla-service (SLA policies)
+
+Owns the `sla` schema (user `sla_svc`, port 8085) and serves the Tenant admin tab SLA policies. Who may call and how it knows the tenant work exactly as in org-service (token check, then tenant-service `GET /api/v1/me`); only a Tenant Admin is allowed. It holds the policies only: timers, breach detection and escalation are not built yet.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/sla-policies` | The company's targets, `{ "policies": [{ "priority", "acknowledgeMinutes", "resolveMinutes", "warnAtPercent" }] }`, most urgent first. |
+
+**Defaults.** The first read saves these for the company; they stay until the Tenant Admin changes them.
+
+| Priority | Acknowledge | Resolve | Warn at |
+|---|---|---|---|
+| Critical | 5 min | 30 min | 60% |
+| High | 15 min | 45 min | 80% |
+| Medium | 30 min | 2 h | 80% |
+| Normal | 1 h | 8 h | 90% |
+
+```bash
+cd backend/sla-service
+mvn spring-boot:run
+```
+
+The schema user comes from `db/init/04-sla.sql` (apply it by hand on an existing data volume, as for org-service); the table is created by Flyway. Settings and `.env` work as for tenant-service (`sla-service/.env.example`).
 
 ## Conventions
 
