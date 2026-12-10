@@ -196,6 +196,12 @@ export interface FormContent {
 
 const formPath = (id: string) => `/api/v1/forms/${encodeURIComponent(id)}`
 
+/** Every version of a form, newest first. */
+export async function getVersions(id: string): Promise<FormVersion[]> {
+  if (useMock) return mockGetVersions(id)
+  return authedJson<FormVersion[]>(FEEDBACK_API_URL, 'GET', `${formPath(id)}/versions`)
+}
+
 /** A new form with an empty Draft v1 named "Untitled form". */
 export async function createForm(): Promise<FormDetail> {
   if (useMock) return mockCreateForm()
@@ -279,6 +285,12 @@ async function mockCreateForm(): Promise<FormDetail> {
 async function mockGetForm(id: string): Promise<FormDetail> {
   await new Promise((resolve) => setTimeout(resolve, 200))
   return structuredClone(mockFind(id))
+}
+
+async function mockGetVersions(id: string): Promise<FormVersion[]> {
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  const form = mockFind(id)
+  return structuredClone([form.draft, form.live].filter((v): v is FormVersion => v !== null))
 }
 
 async function mockSaveDraft(id: string, content: FormContent): Promise<FormDetail> {

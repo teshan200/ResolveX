@@ -16,7 +16,6 @@ export interface FormQuestion {
   text: string
   required: boolean
   /** Marks answers the AI may use to suggest a ticket category. Not shown to the guest. */
-  aiHint: boolean
   /** Only for choice, dropdown and tiles. */
   options: string[]
 }

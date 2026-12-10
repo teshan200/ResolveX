@@ -201,6 +201,7 @@ Owns the `feedback` schema (user `feedback_svc`, port 8083) and serves the Tenan
 | `GET /api/v1/forms?status=&search=&sort=&direction=` | The list. `status`: `All`, `Published`, `Draft`, `Inactive`. `sort`: `name`, `status`, `responses`, `completion`, `updated` (without one the newest come first). A live form with a newer draft is two rows (`v4` and `v5 draft`); `formId` opens the builder. `scope`, `responses`, `completion` stay null until QR codes and submissions exist. Returns `items`, `total`, `counts`. |
 | `POST /api/v1/forms` | New form with Draft v1. Body optional: `name` (default "Untitled form"), `questions`. 201. |
 | `GET /api/v1/forms/{id}` | The form for the builder: `status`, `active`, `draft`, `live`. |
+| `GET /api/v1/forms/{id}/versions` | Version history, newest first: draft, live and retired versions with their questions. |
 | `PUT /api/v1/forms/{id}/draft` | Autosave: the whole draft, `{ name, questions }`. If only a live version exists, this opens the next draft (v5 after v4). |
 | `POST /api/v1/forms/{id}/publish` | The draft goes live and the old live version is retired. 400 with `errors` when not ready, 409 when there is no draft, 409 when two tabs saved or published at the same moment. |
 | `PUT /api/v1/forms/{id}/status` | `{ "active": false }` deactivates (the form shows as Inactive and customers can no longer open it), `{ "active": true }` activates again. |
