@@ -43,15 +43,15 @@ class FormStatusTests {
 
 	private static final String V1 = """
 			{"name":"Guest feedback · Dine-in","questions":[
-			  {"id":"q1","type":"rating","text":"How was your visit today?","required":true,"aiHint":true,"options":[]},
-			  {"id":"q2","type":"choice","text":"How did you dine?","required":true,"aiHint":true,
+			  {"id":"q1","type":"rating","text":"How was your visit today?","required":true,"options":[]},
+			  {"id":"q2","type":"choice","text":"How did you dine?","required":true,
 			   "options":["Dine in","Takeaway","Delivery"]}
 			]}
 			""";
 
 	private static final String V2 = """
 			{"name":"Guest feedback · Dine-in (new)","questions":[
-			  {"id":"q1","type":"rating","text":"How was your visit today?","required":true,"aiHint":true,"options":[]}
+			  {"id":"q1","type":"rating","text":"How was your visit today?","required":true,"options":[]}
 			]}
 			""";
 

@@ -9,7 +9,6 @@ export interface Question {
   type: QuestionType
   text: string
   required: boolean
-  aiHint: boolean
   options: string[]
 }
 
@@ -39,16 +38,15 @@ export const choiceTypes: QuestionType[] = ['choice', 'dropdown', 'tiles']
 
 /** The "Guest feedback · Dine-in" v5 draft shown in the Figma frame. */
 export const dineInDraft: Question[] = [
-  { id: 'q1', type: 'rating', text: 'How was your visit today?', required: true, aiHint: true, options: [] },
-  { id: 'q2', type: 'choice', text: 'How did you dine?', required: true, aiHint: true, options: ['Dine in', 'Takeaway', 'Delivery'] },
+  { id: 'q1', type: 'rating', text: 'How was your visit today?', required: true, options: [] },
+  { id: 'q2', type: 'choice', text: 'How did you dine?', required: true, options: ['Dine in', 'Takeaway', 'Delivery'] },
   {
     id: 'q3',
     type: 'tiles',
     text: 'Which area was the problem?',
     required: true,
-    aiHint: true,
     options: ['Food', 'Service', 'Cleanliness', 'Waiting time', 'Other'],
   },
-  { id: 'q4', type: 'text', text: 'Tell us what happened', required: true, aiHint: true, options: [] },
-  { id: 'q5', type: 'dropdown', text: 'Which staff member served you?', required: true, aiHint: true, options: [] },
+  { id: 'q4', type: 'text', text: 'Tell us what happened', required: true, options: [] },
+  { id: 'q5', type: 'dropdown', text: 'Which staff member served you?', required: true, options: [] },
 ]

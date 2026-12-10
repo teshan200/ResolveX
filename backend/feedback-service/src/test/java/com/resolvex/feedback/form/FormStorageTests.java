@@ -27,9 +27,9 @@ class FormStorageTests {
 	private static final UUID OTHER_TENANT = UUID.randomUUID();
 
 	private static final List<FormQuestion> QUESTIONS = List.of(
-			new FormQuestion("q1", "rating", "How was your visit today?", true, true, List.of()),
-			new FormQuestion("q2", "tiles", "Which area was the problem?", true, true, List.of("Food", "Service")),
-			new FormQuestion("q3", "section", "", false, false, List.of()));
+			new FormQuestion("q1", "rating", "How was your visit today?", true, List.of()),
+			new FormQuestion("q2", "tiles", "Which area was the problem?", true, List.of("Food", "Service")),
+			new FormQuestion("q3", "section", "", false, List.of()));
 
 	@Autowired
 	private FeedbackFormRepository forms;
@@ -120,7 +120,7 @@ class FormStorageTests {
 	void aDraftCanBeReplaced() {
 		FeedbackForm form = newForm(TENANT);
 		FormVersion draft = newDraft(form, 1);
-		List<FormQuestion> changed = List.of(new FormQuestion("q9", "text", "Anything else?", false, false, null));
+		List<FormQuestion> changed = List.of(new FormQuestion("q9", "text", "Anything else?", false, null));
 		draft.replaceContent("Renamed", changed, Instant.now());
 		this.versions.saveAndFlush(draft);
 		this.entityManager.clear();

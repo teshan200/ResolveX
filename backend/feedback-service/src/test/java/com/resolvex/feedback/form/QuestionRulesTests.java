@@ -17,17 +17,17 @@ import com.resolvex.feedback.common.ApiException;
 class QuestionRulesTests {
 
 	private static FormQuestion q(String id, String type, String text, String... options) {
-		return new FormQuestion(id, type, text, true, false, List.of(options));
+		return new FormQuestion(id, type, text, true, List.of(options));
 	}
 
 	/** The "Guest feedback · Dine-in" v5 draft from the Figma Form Builder frame (builder.ts). */
 	private static final List<FormQuestion> FIGMA_DRAFT = List.of(
-			new FormQuestion("q1", "rating", "How was your visit today?", true, true, List.of()),
-			new FormQuestion("q2", "choice", "How did you dine?", true, true, List.of("Dine in", "Takeaway", "Delivery")),
-			new FormQuestion("q3", "tiles", "Which area was the problem?", true, true,
+			new FormQuestion("q1", "rating", "How was your visit today?", true, List.of()),
+			new FormQuestion("q2", "choice", "How did you dine?", true, List.of("Dine in", "Takeaway", "Delivery")),
+			new FormQuestion("q3", "tiles", "Which area was the problem?", true,
 					List.of("Food", "Service", "Cleanliness", "Waiting time", "Other")),
-			new FormQuestion("q4", "text", "Tell us what happened", true, true, List.of()),
-			new FormQuestion("q5", "dropdown", "Which staff member served you?", true, true, List.of()));
+			new FormQuestion("q4", "text", "Tell us what happened", true, List.of()),
+			new FormQuestion("q5", "dropdown", "Which staff member served you?", true, List.of()));
 
 	private static Map<String, String> draftErrors(String name, List<FormQuestion> questions) {
 		return assertThrows(ApiException.class, () -> QuestionRules.checkDraft(name, questions)).errors();
@@ -55,7 +55,7 @@ class QuestionRulesTests {
 	void everyOneOfTheEightTypesIsAccepted() {
 		List<FormQuestion> all = List.of(q("a", "rating", "x"), q("b", "text", "x"), q("c", "choice", "x", "1", "2"),
 				q("d", "dropdown", "x", "1", "2"), q("e", "tiles", "x", "1", "2"), q("f", "photo", "x"),
-				q("g", "contact", "x"), new FormQuestion("h", "section", "x", false, false, List.of()));
+				q("g", "contact", "x"), new FormQuestion("h", "section", "x", false, List.of()));
 		assertDoesNotThrow(() -> QuestionRules.checkPublishable("All types", all));
 		assertEquals(8, QuestionType.values().length);
 	}
@@ -106,7 +106,7 @@ class QuestionRulesTests {
 
 	@Test
 	void aSectionBreakCannotBeRequired() {
-		FormQuestion section = new FormQuestion("s1", "section", "Part 2", true, false, List.of());
+		FormQuestion section = new FormQuestion("s1", "section", "Part 2", true, List.of());
 		assertTrue(draftErrors("Form", List.of(section)).containsKey("questions[0].required"));
 	}
 
@@ -132,7 +132,7 @@ class QuestionRulesTests {
 	@Test
 	void publishingNeedsAtLeastOneRealQuestion() {
 		assertEquals("Add at least one question before publishing", publishErrors("Form", List.of()).get("questions"));
-		FormQuestion section = new FormQuestion("s1", "section", "Part 2", false, false, List.of());
+		FormQuestion section = new FormQuestion("s1", "section", "Part 2", false, List.of());
 		assertTrue(publishErrors("Form", List.of(section)).containsKey("questions"));
 	}
 

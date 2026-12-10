@@ -46,8 +46,8 @@ class FormApiTests {
 	private static final UUID OTHER_TENANT = UUID.randomUUID();
 
 	private static final List<FormQuestion> QUESTIONS = List.of(
-			new FormQuestion("q1", "rating", "How was your visit today?", true, true, List.of()),
-			new FormQuestion("q2", "choice", "How did you dine?", true, true, List.of("Dine in", "Takeaway")));
+			new FormQuestion("q1", "rating", "How was your visit today?", true, List.of()),
+			new FormQuestion("q2", "choice", "How did you dine?", true, List.of("Dine in", "Takeaway")));
 
 	@Autowired
 	private MockMvc mockMvc;
@@ -153,8 +153,8 @@ class FormApiTests {
 	void aNewFormKeepsTheGivenNameAndQuestions() throws Exception {
 		String id = create("""
 				{"name":"  Takeaway counter ","questions":[
-				  {"id":"q1","type":"rating","text":"How was it?","required":true,"aiHint":true,"options":[]},
-				  {"id":"q2","type":"tiles","text":"What went wrong?","required":false,"aiHint":true,"options":["Food","Wait"]}
+				  {"id":"q1","type":"rating","text":"How was it?","required":true,"options":[]},
+				  {"id":"q2","type":"tiles","text":"What went wrong?","required":false,"options":["Food","Wait"]}
 				]}
 				""");
 		send(get("/api/v1/forms/" + id))

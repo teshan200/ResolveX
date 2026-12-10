@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronDown, Copy, Eye, GitBranch, GripVertical, History, Plus, Send, Star, Trash2, X } from 'lucide-react'
+import { Copy, Eye, GitBranch, GripVertical, History, Plus, Send, Trash2, X } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AlertBanner, Button, Input, Toggle } from '../components/ui'
 import { cn } from '../components/ui/cn'
+import { AnswerPreview } from '../features/tenant-admin/AnswerPreview'
+import { FormPreview, VersionHistory } from '../features/tenant-admin/FormDialogs'
 import { choiceTypes, paletteTypes, questionTypes } from '../features/tenant-admin/builder'
 import type { Question, QuestionType } from '../features/tenant-admin/builder'
 import { useBreadcrumb } from '../layout/breadcrumb'
 import { ApiError } from '../services/api'
 import { createForm, getForm, publishForm, saveDraft, updatedLabel } from '../services/feedbackFormService'
-import type { FormContent, FormDetail } from '../services/feedbackFormService'
+import type { FormContent, FormDetail, FormVersion } from '../services/feedbackFormService'
 
 /** Wait this long after the last change before autosaving. */
 const AUTOSAVE_DELAY_MS = 800
@@ -23,13 +25,8 @@ const newQuestion = (type: QuestionType): Question => ({
   type,
   text: questionTypes[type].text,
   required: false,
-  // A section break only splits the form; it is never answered, so it never feeds the AI hint.
-  aiHint: type !== 'section',
   options: [...questionTypes[type].options],
 })
-
-const selectTrigger =
-  'flex h-10 w-full items-center gap-2 overflow-hidden rounded-md border border-line bg-surface px-3 text-sm leading-5 text-content-tertiary'
 
 function Tag({ type }: { type: QuestionType }) {
   const { label, icon: Icon } = questionTypes[type]
@@ -39,70 +36,6 @@ function Tag({ type }: { type: QuestionType }) {
       {label}
     </span>
   )
-}
-
-function AnswerPreview({ q }: { q: Question }) {
-  switch (q.type) {
-    case 'rating':
-      return (
-        <div className="flex gap-1">
-          {[0, 1, 2, 3, 4].map((n) => (
-            <span key={n} className="flex size-10 items-center justify-center">
-              <Star size={32} aria-hidden className={n === 0 ? 'fill-warning-solid text-warning-solid' : 'text-content-tertiary'} />
-            </span>
-          ))}
-        </div>
-      )
-    case 'text':
-      return (
-        <div className="flex flex-col gap-1.5">
-          <div className="h-[120px] rounded-md border border-line bg-surface px-3 py-2 text-sm leading-5 text-content-tertiary">
-            Please describe your experience in detail…
-          </div>
-          <p className="text-xs leading-4 text-content-tertiary">Visible to branch staff only</p>
-        </div>
-      )
-    case 'choice':
-      return (
-        <div className="flex flex-col gap-2">
-          {q.options.map((o, i) => (
-            <div key={`${o}-${i}`} className="flex items-center gap-2 text-sm leading-5">
-              <span className="size-[18px] shrink-0 rounded-full border-[1.5px] border-line-strong bg-surface" />
-              {o}
-            </div>
-          ))}
-        </div>
-      )
-    case 'dropdown':
-      return (
-        <div className={selectTrigger}>
-          <span className="min-w-0 flex-1 truncate">Select an option</span>
-          <ChevronDown size={18} className="shrink-0" aria-hidden />
-        </div>
-      )
-    case 'tiles':
-      return (
-        <div className={selectTrigger}>
-          <span className="min-w-0 flex-1 truncate">{q.options.join(' · ')}</span>
-          <ChevronDown size={18} className="shrink-0" aria-hidden />
-        </div>
-      )
-    case 'photo':
-      return (
-        <div className="flex h-20 items-center justify-center rounded-md border border-dashed border-line-strong text-[13px] leading-4.5 text-content-secondary">
-          Photo upload
-        </div>
-      )
-    case 'contact':
-      return (
-        <div className="flex flex-col gap-2">
-          <div className={selectTrigger}>Name</div>
-          <div className={selectTrigger}>Phone or email</div>
-        </div>
-      )
-    default:
-      return <div className="h-px w-full bg-line" />
-  }
 }
 
 interface Problem {
@@ -165,6 +98,9 @@ function FormBuilder({ initial }: { initial: FormDetail }) {
   const [saveFailed, setSaveFailed] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  // What the preview dialog shows: the content in the editor, or one version picked from the history.
+  const [preview, setPreview] = useState<'editor' | FormVersion | null>(null)
   const [, setClock] = useState(0)
 
   useBreadcrumb(['Feedback forms', name || 'Untitled form'])
@@ -235,6 +171,12 @@ function FormBuilder({ initial }: { initial: FormDetail }) {
     .filter(Boolean)
     .join(' · ')
 
+  // Saved first, so the history shows what is on screen.
+  const openHistory = async () => {
+    await flush()
+    setHistoryOpen(true)
+  }
+
   const publish = async () => {
     setPublishing(true)
     try {
@@ -304,11 +246,15 @@ function FormBuilder({ initial }: { initial: FormDetail }) {
           </p>
         </div>
         <div className="flex items-start gap-3">
-          <Button variant="ghost" className="font-semibold! text-content-secondary!">
+          <Button
+            variant="ghost"
+            className="font-semibold! text-content-secondary!"
+            onClick={() => void openHistory()}
+          >
             <History size={18} aria-hidden />
             Version history
           </Button>
-          <Button variant="outline" className="font-semibold!">
+          <Button variant="outline" className="font-semibold!" onClick={() => setPreview('editor')}>
             <Eye size={18} aria-hidden />
             Preview
           </Button>
@@ -482,10 +428,7 @@ function FormBuilder({ initial }: { initial: FormDetail }) {
                 </div>
               )}
               {selected.type !== 'section' && (
-                <>
-                  <Toggle checked={selected.required} onChange={(required) => update(selected.id, { required })} label="Required" />
-                  <Toggle checked={selected.aiHint} onChange={(aiHint) => update(selected.id, { aiHint })} label="Feeds AI category hint" />
-                </>
+                <Toggle checked={selected.required} onChange={(required) => update(selected.id, { required })} label="Required" />
               )}
             </>
           ) : (
@@ -493,6 +436,20 @@ function FormBuilder({ initial }: { initial: FormDetail }) {
           )}
         </aside>
       </div>
+
+      <VersionHistory
+        formId={formId}
+        open={historyOpen && preview === null}
+        onClose={() => setHistoryOpen(false)}
+        onPreview={setPreview}
+      />
+      <FormPreview
+        content={preview === 'editor' ? { name, questions } : preview}
+        title={preview === 'editor' || preview === null ? 'Preview' : `Preview v${preview.number}`}
+        view={view}
+        onViewChange={setView}
+        onClose={() => setPreview(null)}
+      />
     </div>
   )
 }

@@ -110,8 +110,8 @@ public final class QuestionRules {
 		if (question.text() != null && question.text().length() > MAX_TEXT_LENGTH) {
 			errors.put(field(i, "text"), "Use at most " + MAX_TEXT_LENGTH + " characters");
 		}
-		if (type.get() == QuestionType.SECTION && (question.required() || question.aiHint())) {
-			errors.put(field(i, "required"), "A section break cannot be required or used for AI hints");
+		if (type.get() == QuestionType.SECTION && question.required()) {
+			errors.put(field(i, "required"), "A section break cannot be required");
 		}
 		List<String> options = question.options();
 		if (!type.get().hasOptions()) {

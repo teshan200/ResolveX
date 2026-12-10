@@ -66,7 +66,7 @@ class QrApiTests {
 	private static final UUID KANDY = UUID.randomUUID();
 
 	private static final List<FormQuestion> QUESTIONS = List
-		.of(new FormQuestion("q1", "rating", "How was your visit today?", true, true, List.of()));
+		.of(new FormQuestion("q1", "rating", "How was your visit today?", true, List.of()));
 
 	@Autowired
 	private MockMvc mockMvc;
