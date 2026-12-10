@@ -42,6 +42,7 @@ export function durationError(input: string): string | null {
   const minutes = parseDuration(input)
   if (minutes === null) return 'Use a number and unit, for example 30 min or 2 h'
   if (minutes < MIN_MINUTES) return 'Must be at least 1 minute'
+  if (!Number.isInteger(minutes)) return 'Use whole minutes'
   if (minutes > MAX_MINUTES) return 'Must be 30 days or less'
   return null
 }

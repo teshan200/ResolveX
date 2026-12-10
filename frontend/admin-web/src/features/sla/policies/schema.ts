@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { durationError, parseDuration, warnAtError } from './duration'
+import type { SlaPolicy } from '../../../services/slaPolicyService'
+import { durationError, parseDuration, parseWarnAt, warnAtError } from './duration'
 
 export const policyPriorities = ['Critical', 'High', 'Medium', 'Normal'] as const
 
@@ -38,12 +39,29 @@ export const slaPoliciesSchema = z.object({
 
 export type SlaPoliciesFormValues = z.infer<typeof slaPoliciesSchema>
 
-/** Starting targets, taken from the Figma "SLA Policies" frame. */
-export const defaultSlaPolicies: SlaPoliciesFormValues = {
-  policies: [
-    { priority: 'Critical', acknowledge: '5 min', resolve: '30 min', warnAt: '60 %' },
-    { priority: 'High', acknowledge: '15 min', resolve: '45 min', warnAt: '80 %' },
-    { priority: 'Medium', acknowledge: '30 min', resolve: '2 h', warnAt: '80 %' },
-    { priority: 'Normal', acknowledge: '1 h', resolve: '8 h', warnAt: '90 %' },
-  ],
+/** "45 min", "2 h": whole hours are shown as hours. */
+function formatMinutes(minutes: number) {
+  return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`
+}
+
+/** The saved targets as the text the inputs show. */
+export function toFormValues(policies: SlaPolicy[]): SlaPoliciesFormValues {
+  return {
+    policies: policies.map((p) => ({
+      priority: p.priority,
+      acknowledge: formatMinutes(p.acknowledgeMinutes),
+      resolve: formatMinutes(p.resolveMinutes),
+      warnAt: `${p.warnAtPercent} %`,
+    })),
+  }
+}
+
+/** What to send back. Only call it with values that passed the schema. */
+export function toPolicies(values: SlaPoliciesFormValues): SlaPolicy[] {
+  return values.policies.map((row) => ({
+    priority: row.priority,
+    acknowledgeMinutes: parseDuration(row.acknowledge) ?? 0,
+    resolveMinutes: parseDuration(row.resolve) ?? 0,
+    warnAtPercent: parseWarnAt(row.warnAt) ?? 0,
+  }))
 }
