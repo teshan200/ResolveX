@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Check, CircleCheck, Clock, Info, Timer } from 'lucide-react'
+import { Check, CircleCheck, Info, Timer } from 'lucide-react'
 import { useForm } from 'react-hook-form'
 import { AlertBanner, Button, Input, PriorityBadge } from '../../../components/ui'
 import { ApiError } from '../../../services/api'
 import { getSlaPolicies, saveSlaPolicies } from '../../../services/slaPolicyService'
+import { DurationField } from './DurationField'
 import { WARN_MAX, WARN_MIN, parseWarnAt } from './duration'
 import { policyPriorities, slaPoliciesSchema, toFormValues, toPolicies } from './schema'
 import type { SlaPoliciesFormValues } from './schema'
@@ -18,8 +19,8 @@ const noWrap = '[&_p]:whitespace-nowrap'
 
 /** The service names a field "High.resolveMinutes"; the form calls that input "resolve". */
 const serverFields = {
-  acknowledgeMinutes: 'acknowledge',
-  resolveMinutes: 'resolve',
+  acknowledgeMinutes: 'acknowledge.amount',
+  resolveMinutes: 'resolve.amount',
   warnAtPercent: 'warnAt',
 } as const
 
@@ -46,6 +47,7 @@ export function SlaPolicyForm() {
   const [attempt, setAttempt] = useState(0)
 
   const {
+    control,
     register,
     handleSubmit,
     reset,
@@ -176,16 +178,16 @@ export function SlaPolicyForm() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-sm">
+          <table className="w-full min-w-[870px] border-separate border-spacing-0 text-left text-sm">
             <thead>
               <tr>
                 <th scope="col" className={`${headCell} w-40`}>
                   Priority
                 </th>
-                <th scope="col" className={`${headCell} w-[200px]`}>
+                <th scope="col" className={`${headCell} w-[256px]`}>
                   Acknowledge within
                 </th>
-                <th scope="col" className={`${headCell} w-[200px]`}>
+                <th scope="col" className={`${headCell} w-[256px]`}>
                   Resolve within
                 </th>
                 <th scope="col" className={headCell}>
@@ -203,24 +205,18 @@ export function SlaPolicyForm() {
                       <PriorityBadge priority={row.priority} />
                     </th>
                     <td className={bodyCell}>
-                      <div className={`w-[164px] ${noWrap}`}>
-                        <Input
-                          aria-label={`${row.priority} acknowledge within`}
-                          leadingIcon={<Clock size={18} className="shrink-0 text-content" aria-hidden />}
-                          error={rowErrors?.acknowledge?.message}
-                          {...register(`${name}.acknowledge`)}
-                        />
-                      </div>
+                      <DurationField
+                        control={control}
+                        name={`${name}.acknowledge`}
+                        label={`${row.priority} acknowledge within`}
+                      />
                     </td>
                     <td className={bodyCell}>
-                      <div className={`w-[164px] ${noWrap}`}>
-                        <Input
-                          aria-label={`${row.priority} resolve within`}
-                          leadingIcon={<Clock size={18} className="shrink-0 text-content" aria-hidden />}
-                          error={rowErrors?.resolve?.message}
-                          {...register(`${name}.resolve`)}
-                        />
-                      </div>
+                      <DurationField
+                        control={control}
+                        name={`${name}.resolve`}
+                        label={`${row.priority} resolve within`}
+                      />
                     </td>
                     <td className={bodyCell}>
                       <div className={`w-[150px] ${noWrap}`}>

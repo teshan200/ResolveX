@@ -1,14 +1,16 @@
 import { z } from 'zod'
 import type { SlaPolicy } from '../../../services/slaPolicyService'
-import { durationError, parseDuration, parseWarnAt, warnAtError } from './duration'
+import { durationError, durationUnits, fromMinutes, parseWarnAt, toMinutes, warnAtError } from './duration'
 
 export const policyPriorities = ['Critical', 'High', 'Medium', 'Normal'] as const
+
+const durationSchema = z.object({ amount: z.string(), unit: z.enum(durationUnits) })
 
 const policyRowSchema = z
   .object({
     priority: z.enum(policyPriorities),
-    acknowledge: z.string(),
-    resolve: z.string(),
+    acknowledge: durationSchema,
+    resolve: durationSchema,
     warnAt: z.string(),
   })
   .superRefine((row, ctx) => {
@@ -16,17 +18,15 @@ const policyRowSchema = z
     const resolveError = durationError(row.resolve)
     const warnError = warnAtError(row.warnAt)
 
-    if (ackError) ctx.addIssue({ code: 'custom', path: ['acknowledge'], message: ackError })
-    if (resolveError) ctx.addIssue({ code: 'custom', path: ['resolve'], message: resolveError })
+    if (ackError) ctx.addIssue({ code: 'custom', path: ['acknowledge', 'amount'], message: ackError })
+    if (resolveError) ctx.addIssue({ code: 'custom', path: ['resolve', 'amount'], message: resolveError })
     if (warnError) ctx.addIssue({ code: 'custom', path: ['warnAt'], message: warnError })
 
     if (!ackError && !resolveError) {
-      const ack = parseDuration(row.acknowledge) ?? 0
-      const resolve = parseDuration(row.resolve) ?? 0
-      if (resolve <= ack) {
+      if (toMinutes(row.resolve) <= toMinutes(row.acknowledge)) {
         ctx.addIssue({
           code: 'custom',
-          path: ['resolve'],
+          path: ['resolve', 'amount'],
           message: 'Resolve time must be longer than acknowledge time',
         })
       }
@@ -39,18 +39,13 @@ export const slaPoliciesSchema = z.object({
 
 export type SlaPoliciesFormValues = z.infer<typeof slaPoliciesSchema>
 
-/** "45 min", "2 h": whole hours are shown as hours. */
-function formatMinutes(minutes: number) {
-  return minutes % 60 === 0 ? `${minutes / 60} h` : `${minutes} min`
-}
-
-/** The saved targets as the text the inputs show. */
+/** The saved targets as the inputs show them. */
 export function toFormValues(policies: SlaPolicy[]): SlaPoliciesFormValues {
   return {
     policies: policies.map((p) => ({
       priority: p.priority,
-      acknowledge: formatMinutes(p.acknowledgeMinutes),
-      resolve: formatMinutes(p.resolveMinutes),
+      acknowledge: fromMinutes(p.acknowledgeMinutes),
+      resolve: fromMinutes(p.resolveMinutes),
       warnAt: `${p.warnAtPercent} %`,
     })),
   }
@@ -60,8 +55,8 @@ export function toFormValues(policies: SlaPolicy[]): SlaPoliciesFormValues {
 export function toPolicies(values: SlaPoliciesFormValues): SlaPolicy[] {
   return values.policies.map((row) => ({
     priority: row.priority,
-    acknowledgeMinutes: parseDuration(row.acknowledge) ?? 0,
-    resolveMinutes: parseDuration(row.resolve) ?? 0,
+    acknowledgeMinutes: toMinutes(row.acknowledge),
+    resolveMinutes: toMinutes(row.resolve),
     warnAtPercent: parseWarnAt(row.warnAt) ?? 0,
   }))
 }
