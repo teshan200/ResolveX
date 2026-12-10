@@ -5,8 +5,10 @@ import { TopBar } from './TopBar'
 import { BreadcrumbContext } from './breadcrumb'
 import { navItems } from './navigation'
 import type { NavArea } from './navigation'
+import { useAreaDetails } from './useAreaDetails'
 
-export function AppLayout({ area }: { area: NavArea }) {
+export function AppLayout({ area: baseArea }: { area: NavArea }) {
+  const area = useAreaDetails(baseArea)
   const { pathname } = useLocation()
   const [crumbOverride, setCrumbOverride] = useState<string[] | null>(null)
   // Detail pages (e.g. a single complaint) sit under their list's path, so match by prefix.
