@@ -233,6 +233,12 @@ public class EmployeeService {
 		}
 	}
 
+	/** Adds someone who is not a Branch Manager, for a manager adding to their own branch. */
+	public EmployeeView addStaff(UUID tenantId, String branchId, String name, String email, String designation,
+			String status) {
+		return create(tenantId, new EmployeeRequests.Create(name, email, designation, branchId, status, false));
+	}
+
 	public EmployeeView update(UUID tenantId, String id, EmployeeRequests.Update request) {
 		Directory directory = this.hierarchy.directory(tenantId);
 		try {

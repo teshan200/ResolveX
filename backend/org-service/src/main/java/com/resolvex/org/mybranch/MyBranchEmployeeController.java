@@ -1,14 +1,19 @@
 package com.resolvex.org.mybranch;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.resolvex.org.common.ApiException;
 import com.resolvex.org.employee.EmployeeResponses.EmployeeList;
+import com.resolvex.org.employee.EmployeeResponses.EmployeeView;
 import com.resolvex.org.employee.EmployeeResponses.Profile;
 import com.resolvex.org.employee.EmployeeService;
 import com.resolvex.org.hierarchy.HierarchyDto;
@@ -56,11 +61,23 @@ class MyBranchEmployeeController {
 		return profile;
 	}
 
+	/** Adds a staff member to the manager's own branch and invites them. It cannot add a Branch Manager. */
+	@PostMapping("/employees")
+	@ResponseStatus(HttpStatus.CREATED)
+	EmployeeView add(@AuthenticationPrincipal Caller caller, @RequestBody NewStaff request) {
+		return this.employees.addStaff(caller.tenantId(), ownBranchId(caller), request.name(), request.email(),
+				request.designation(), request.status());
+	}
+
 	/** The designations that can be given to a new employee, grouped by hierarchy level. */
 	@GetMapping("/designations")
 	HierarchyDto.Eligible designations(@AuthenticationPrincipal Caller caller) {
 		ownBranchId(caller);
 		return this.hierarchy.eligible(caller.tenantId());
+	}
+
+	/** There is deliberately no branch and no Branch Manager choice here; anything else sent is ignored. */
+	record NewStaff(String name, String email, String designation, String status) {
 	}
 
 	private String ownBranchId(Caller caller) {

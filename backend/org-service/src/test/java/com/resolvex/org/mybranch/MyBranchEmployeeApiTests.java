@@ -1,8 +1,12 @@
 package com.resolvex.org.mybranch;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -14,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -27,6 +32,8 @@ import com.resolvex.org.branch.BranchStatus;
 import com.resolvex.org.employee.Employee;
 import com.resolvex.org.employee.EmployeeRepository;
 import com.resolvex.org.employee.EmployeeStatus;
+import com.resolvex.org.hierarchy.HierarchyService;
+import com.resolvex.org.identity.EmployeeAccountClient;
 import com.resolvex.org.identity.Caller;
 import com.resolvex.org.identity.TenantServiceClient;
 
@@ -56,7 +63,16 @@ class MyBranchEmployeeApiTests {
 	@MockitoBean
 	private TenantServiceClient tenantService;
 
+	@MockitoBean
+	private EmployeeAccountClient accounts;
+
+	@Autowired
+	private HierarchyService hierarchy;
+
 	private final UUID tenant = UUID.randomUUID();
+
+	/** A designation from the company's starting hierarchy. */
+	private String designation;
 
 	private Employee ownStaff;
 
@@ -76,6 +92,7 @@ class MyBranchEmployeeApiTests {
 		employee(colombo, "Ayesha", MANAGER_EMAIL, true);
 		this.ownStaff = employee(colombo, "Nimal", "nimal@spicegarden.lk", false);
 		this.otherStaff = employee(kandy, "Ravi", "ravi@spicegarden.lk", false);
+		this.designation = this.hierarchy.eligible(this.tenant).groups().get(0).designations().get(0);
 	}
 
 	@Test
@@ -124,6 +141,57 @@ class MyBranchEmployeeApiTests {
 
 		callerIs("STAFF", "nimal@spicegarden.lk");
 		ask("/employees").andExpect(status().isForbidden());
+	}
+
+	@Test
+	void theyCanAddStaffToTheirOwnBranch() throws Exception {
+		add(newStaff("kamal@spicegarden.lk", this.designation, "")).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.branchName").value("Colombo"))
+			.andExpect(jsonPath("$.designation").value(this.designation));
+
+		verify(this.accounts).save(any(), eq("Kamal"), eq("kamal@spicegarden.lk"), eq("STAFF"));
+	}
+
+	@Test
+	void aBranchOrManagerChoiceInTheRequestIsIgnored() throws Exception {
+		add(newStaff("kamal@spicegarden.lk", this.designation,
+				",\"branchId\":\"" + this.otherStaff.getBranchId() + "\",\"branchManager\":true"))
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.branchName").value("Colombo"))
+			.andExpect(jsonPath("$.designation").value(this.designation));
+
+		verify(this.accounts).save(any(), any(), any(), eq("STAFF"));
+	}
+
+	@Test
+	void branchManagerIsNotADesignationTheyCanGive() throws Exception {
+		add(newStaff("kamal@spicegarden.lk", "Branch Manager", "")).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors.designation").exists());
+
+		verify(this.accounts, never()).save(any(), any(), any(), any());
+	}
+
+	@Test
+	void anEmailUsedAtAnotherBranchIsRefused() throws Exception {
+		add(newStaff("ravi@spicegarden.lk", this.designation, "")).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.errors.email").exists());
+	}
+
+	@Test
+	void aTenantAdminCannotAddThroughThisPath() throws Exception {
+		callerIs("TENANT_ADMIN", "admin@spicegarden.lk");
+
+		add("{}").andExpect(status().isForbidden());
+	}
+
+	private static String newStaff(String email, String designation, String extra) {
+		return "{\"name\":\"Kamal\",\"email\":\"" + email + "\",\"designation\":\"" + designation + "\"" + extra + "}";
+	}
+
+	private ResultActions add(String json) throws Exception {
+		return this.mockMvc.perform(post("/api/v1/my-branch/employees").header("Authorization", "Bearer token")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(json));
 	}
 
 	private void callerIs(String role, String email) {
