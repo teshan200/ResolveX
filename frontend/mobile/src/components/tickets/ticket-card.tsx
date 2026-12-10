@@ -66,12 +66,15 @@ export function TicketCard({ ticket, onPress, actionHandlers }: TicketCardProps)
   const onActionPress = action ? actionHandlers?.[action.id] : undefined;
 
   return (
+    // The action button is a sibling of the card Pressable (absolutely positioned over the footer),
+    // because nesting a <button> inside a <button> is invalid HTML on web.
+    <View style={styles.card}>
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${ticket.ticketNumber} ${ticket.title}, ${ticket.priority} priority`}
       disabled={!onPress}
       onPress={() => onPress?.(ticket)}
-      style={styles.card}>
+      style={styles.cardPress}>
       <View style={[styles.stripe, { backgroundColor: TicketColors.priority[ticket.priority].solid }]} />
       <View style={styles.body}>
         <View style={styles.meta}>
@@ -101,37 +104,52 @@ export function TicketCard({ ticket, onPress, actionHandlers }: TicketCardProps)
           </View>
         </View>
 
-        <View style={styles.footer}>
+        <View style={[styles.footer, action ? styles.footerWithAction : null]}>
           <StatusBadge status={ticket.status} />
-          {action && (
-            <Pressable
-              accessibilityRole={onActionPress ? 'button' : undefined}
-              accessibilityLabel={onActionPress ? `${action.label} ${ticket.ticketNumber}` : undefined}
-              disabled={!onActionPress}
-              onPress={() => onActionPress?.(ticket)}
-              style={[styles.action, styles[ACTION_STYLES[action.variant].container]]}>
-              <Text style={[styles.actionText, styles[ACTION_STYLES[action.variant].text]]}>
-                {action.label}
-              </Text>
-              <Image source={action.chevron} style={styles.actionIcon} contentFit="contain" />
-            </Pressable>
-          )}
         </View>
       </View>
     </Pressable>
+    {action && (
+      <Pressable
+        accessibilityRole={onActionPress ? 'button' : undefined}
+        accessibilityLabel={onActionPress ? `${action.label} ${ticket.ticketNumber}` : undefined}
+        disabled={!onActionPress}
+        onPress={() => onActionPress?.(ticket)}
+        style={[
+          styles.action,
+          styles.actionPosition,
+          styles[ACTION_STYLES[action.variant].container],
+        ]}>
+        <Text style={[styles.actionText, styles[ACTION_STYLES[action.variant].text]]}>
+          {action.label}
+        </Text>
+        <Image source={action.chevron} style={styles.actionIcon} contentFit="contain" />
+      </Pressable>
+    )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
     overflow: 'hidden',
     backgroundColor: Brand.bgSurface,
     borderWidth: 1,
     borderColor: Brand.borderDefault,
     borderRadius: Radius.lg,
     boxShadow: '0px 1px 2px 0px rgba(11, 19, 18, 0.05)',
+  },
+  cardPress: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  footerWithAction: {
+    minHeight: 32,
+  },
+  actionPosition: {
+    position: 'absolute',
+    right: Spacing.three,
+    bottom: Spacing.three,
   },
   stripe: {
     width: 4,
