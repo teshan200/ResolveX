@@ -7,10 +7,12 @@ import { AppBar } from '@/components/app-bar';
 import { StatCard } from '@/components/home/stat-card';
 import { TicketCard } from '@/components/tickets/ticket-card';
 import { Brand, InterFonts, Spacing, TicketColors } from '@/constants/theme';
+import { useAvailability } from '@/hooks/use-availability';
 import { useHomeSummary } from '@/hooks/use-home-summary';
+import { useProfile } from '@/hooks/use-profile';
 import { useSession } from '@/hooks/use-session';
 import type { HomeSummary } from '@/types/home';
-import { formatShiftEnd, getGreeting } from '@/utils/home';
+import { getGreeting } from '@/utils/home';
 import { TICKET_ACTION_HANDLERS, openTicket } from '@/utils/ticket-navigation';
 
 const FIGMA_STATUS_BAR_HEIGHT = 44;
@@ -45,36 +47,41 @@ export default function HomeScreen() {
 }
 
 function HomeContent({ summary }: { summary: HomeSummary }) {
-  const { staff, shift, stats, urgentTickets } = summary;
+  const { stats, urgentTickets } = summary;
   const { user } = useSession();
-  const firstName = user?.name?.trim().split(/\s+/)[0] || staff.firstName;
+  const { availability } = useAvailability();
+  const { profile } = useProfile();
+  const fullName = profile?.staff.fullName ?? user?.name ?? '';
+  const firstName = fullName.trim().split(/\s+/)[0];
+  const work = [profile?.staff.branchName, profile?.staff.designation].filter(Boolean).join(' · ');
 
   return (
     <>
       <View style={styles.greeting}>
         <Text style={styles.greetingTitle}>
-          {getGreeting()}, {firstName}
+          {getGreeting()}
+          {firstName ? `, ${firstName}` : ''}
         </Text>
-        <View style={styles.meta}>
-          <Image
-            source={require('@/assets/images/home/store.svg')}
-            style={styles.metaIcon}
-            contentFit="contain"
-          />
-          <Text style={styles.metaText}>
-            {staff.branchName} · {staff.roleTitle}
-          </Text>
-        </View>
-        {shift.onShift && (
-          <View style={styles.shift}>
+        {work !== '' && (
+          <View style={styles.meta}>
             <Image
-              source={require('@/assets/images/home/shift-dot.svg')}
-              style={styles.shiftDot}
+              source={require('@/assets/images/home/store.svg')}
+              style={styles.metaIcon}
               contentFit="contain"
             />
-            <Text style={styles.shiftText}>On shift · until {formatShiftEnd(shift.endsAt)}</Text>
+            <Text style={styles.metaText}>{work}</Text>
           </View>
         )}
+        <View style={styles.shift}>
+          <Image
+            source={require('@/assets/images/home/shift-dot.svg')}
+            style={styles.shiftDot}
+            contentFit="contain"
+          />
+          <Text style={styles.shiftText}>
+            {availability === 'unavailable' ? 'On break' : 'On shift'}
+          </Text>
+        </View>
       </View>
 
       <View style={styles.stats}>

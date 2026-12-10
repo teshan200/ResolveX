@@ -1,20 +1,12 @@
+/** The signed-in staff member. A null field is one the company has not set. */
 export type StaffDetails = {
   fullName: string;
   /** e.g. "Waiter / Waitress". */
-  designation: string;
-  level: number;
-  staffId: string;
-  branchName: string;
-};
-
-/** The staff member's assigned shift (not their current availability). */
-export type AssignedShift = {
-  /** ISO 8601 timestamps. */
-  startsAt: string;
-  endsAt: string;
+  designation: string | null;
+  level: number | null;
+  branchName: string | null;
 };
 
 export type ProfileData = {
   staff: StaffDetails;
-  shift: AssignedShift;
 };

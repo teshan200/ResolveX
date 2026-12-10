@@ -12,12 +12,11 @@ import { useAvailability } from '@/hooks/use-availability';
 import { useProfile } from '@/hooks/use-profile';
 import { useSession } from '@/hooks/use-session';
 import { getShiftStatusLabel } from '@/utils/availability';
-import { formatShiftRange } from '@/utils/profile';
 
 const FIGMA_STATUS_BAR_HEIGHT = 44;
 
 export default function ProfileScreen() {
-  const { user, signOut } = useSession();
+  const { signOut } = useSession();
   const { availability, requestUnavailability } = useAvailability();
   const { status, profile, reload } = useProfile();
 
@@ -34,9 +33,8 @@ export default function ProfileScreen() {
         {status === 'ready' && profile ? (
           <>
             <IdentityCard
-              // Only the name comes from the account so far; the rest is still sample data.
-              staff={{ ...profile.staff, fullName: user?.name || profile.staff.fullName }}
-              shiftStatus={getShiftStatusLabel(availability, formatShiftRange(profile.shift))}
+              staff={profile.staff}
+              shiftStatus={getShiftStatusLabel(availability)}
             />
             <BreakCard availability={availability} onRequestBreak={requestUnavailability} />
           </>

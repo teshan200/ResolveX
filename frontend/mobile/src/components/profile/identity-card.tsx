@@ -6,7 +6,7 @@ import { getInitials } from '@/utils/profile';
 
 type IdentityCardProps = {
   staff: StaffDetails;
-  /** Value of the "Shift Status" field: the shift time, "Pending" or "On Break". */
+  /** Value of the "Shift Status" field: "In Shift", "Pending" or "On Break". */
   shiftStatus: string;
 };
 
@@ -19,15 +19,19 @@ export function IdentityCard({ staff, shiftStatus }: IdentityCardProps) {
         </View>
         <View style={styles.name}>
           <Text style={styles.fullName}>{staff.fullName}</Text>
-          <Text style={styles.role}>
-            {staff.designation} · Level {staff.level}
-          </Text>
-          <Text style={styles.branch}>{staff.branchName}</Text>
+          {staff.designation && (
+            <Text style={styles.role}>
+              {staff.designation}
+              {staff.level !== null && ` · Level ${staff.level}`}
+            </Text>
+          )}
+          {staff.branchName && <Text style={styles.branch}>{staff.branchName}</Text>}
         </View>
       </View>
       <View style={styles.infoGrid}>
-        <InfoItem label="Staff ID" value={staff.staffId} />
-        <InfoItem label="Designation" value={staff.designation} />
+        {/* The backend has no staff ID yet. */}
+        <InfoItem label="Staff ID" value="—" />
+        <InfoItem label="Designation" value={staff.designation ?? '—'} />
         <InfoItem label="Shift Status" value={shiftStatus} />
       </View>
     </View>

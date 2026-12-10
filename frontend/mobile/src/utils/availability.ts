@@ -33,11 +33,11 @@ export function isUnavailabilityToggleOn(state: AvailabilityState): boolean {
   return state !== 'available';
 }
 
-/** Text for the "Shift Status" field. The shift time is shown only while available. */
-export function getShiftStatusLabel(state: AvailabilityState, shiftTime: string): string {
+/** Text for the "Shift Status" field. */
+export function getShiftStatusLabel(state: AvailabilityState): string {
   switch (state) {
     case 'available':
-      return shiftTime;
+      return 'In Shift';
     case 'pending':
       return 'Pending';
     case 'unavailable':
