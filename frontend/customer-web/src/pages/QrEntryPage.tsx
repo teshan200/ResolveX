@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { AlertBanner, Button } from '../components/ui'
 import type { Answers } from '../features/forms/answers'
 import { DynamicForm } from '../features/forms/DynamicForm'
+import { FormSkeleton } from '../features/forms/FormSkeleton'
 import type { PublicQr } from '../features/forms/types'
 import { ApiError } from '../services/apiClient'
 import { getPublicQr } from '../services/qrService'
@@ -25,7 +26,13 @@ export function QrEntryPage() {
   const [idempotencyKey] = useState(newIdempotencyKey)
 
   // The header names the branch the QR code belongs to. The API does not return the company yet.
-  useHeaderBranding(load.status === 'ready' ? { title: load.qr.branch } : null)
+  useHeaderBranding(
+    load.status === 'ready'
+      ? { title: load.qr.branch }
+      : load.status === 'loading'
+        ? { title: '', loading: true }
+        : null,
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -68,7 +75,7 @@ export function QrEntryPage() {
   }
 
   if (load.status === 'loading') {
-    return <div aria-busy className="m-4 h-96 animate-pulse motion-reduce:animate-none rounded-xl bg-muted" />
+    return <FormSkeleton />
   }
 
   const { qr } = load

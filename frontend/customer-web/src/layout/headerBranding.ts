@@ -6,6 +6,8 @@ export interface HeaderBranding {
   title: string
   /** Second line, with a map pin. Left out when there is nothing to say. */
   subtitle?: string
+  /** Shows grey placeholders instead of text while the branch is still being loaded. */
+  loading?: boolean
 }
 
 interface HeaderBrandingContextValue {
@@ -21,9 +23,11 @@ export function useHeaderBranding(branding: HeaderBranding | null) {
   const { setBranding } = useContext(HeaderBrandingContext)
   const title = branding?.title
   const subtitle = branding?.subtitle
+  const loading = branding?.loading
+  const active = branding !== null
 
   useEffect(() => {
-    setBranding(title ? { title, subtitle } : null)
+    setBranding(active ? { title: title ?? '', subtitle, loading } : null)
     return () => setBranding(null)
-  }, [setBranding, title, subtitle])
+  }, [setBranding, active, title, subtitle, loading])
 }
