@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
-import { getMyBranch } from '../services/orgService'
+import { getMyBranch, listBranches } from '../services/orgService'
 import type { NavArea } from './navigation'
 
 const initialsOf = (name: string) =>
@@ -12,13 +13,17 @@ const initialsOf = (name: string) =>
     .join('')
 
 /**
- * The area with the signed-in Branch Manager's real details: their branch (org-service), and their name and company
- * (tenant-service, GET /me). Other areas are returned as they are.
+ * The area with the signed-in person's real details: their name and company (tenant-service, GET /me), plus the
+ * branch of a Branch Manager or the number of branches for a Tenant Admin (org-service). Other areas are returned
+ * as they are.
  */
 export function useAreaDetails(area: NavArea): NavArea {
   const auth = useAuth()
+  const { pathname } = useLocation()
   const isBranch = area.basePath === '/branch'
+  const isTenant = area.basePath === '/tenant'
   const [branchName, setBranchName] = useState<string | null>(null)
+  const [branchCount, setBranchCount] = useState<number | null>(null)
 
   useEffect(() => {
     if (!isBranch) return
@@ -27,26 +32,42 @@ export function useAreaDetails(area: NavArea): NavArea {
       .catch(() => setBranchName('No branch assigned'))
   }, [isBranch])
 
-  if (!isBranch) return area
+  // Read again on each page change, so the number follows branches that were just added.
+  useEffect(() => {
+    if (!isTenant) return
+    listBranches({ pageSize: 1 })
+      .then((list) => setBranchCount(list.counts.all))
+      .catch(() => setBranchCount(null))
+  }, [isTenant, pathname])
+
+  if (!isBranch && !isTenant) return area
 
   const me = auth.status === 'ready' ? auth.me : null
-  const branch = branchName ?? 'Loading…'
   const person = me?.name || me?.email || 'Loading…'
+  const company = me?.tenant?.name
+
+  const workspaceName = isBranch ? (branchName ?? 'Loading…') : (company ?? 'Loading…')
+  const initialsSource = isBranch ? branchName : company
+  const subtitle = isBranch
+    ? (company ?? '')
+    : branchCount === null
+      ? ''
+      : `${branchCount} ${branchCount === 1 ? 'branch' : 'branches'}`
 
   return {
     ...area,
     workspace: {
       ...area.workspace,
-      initials: branchName ? initialsOf(branchName) : '',
-      name: branch,
-      subtitle: me?.tenant?.name ?? '',
+      initials: initialsSource ? initialsOf(initialsSource) : '',
+      name: workspaceName,
+      subtitle,
     },
     user: { ...area.user, initials: me ? initialsOf(person) : '', name: person },
-    // Breadcrumbs that start with the branch name follow it too.
+    // Breadcrumbs that start with the workspace name follow it too.
     sections: area.sections.map((section) => ({
       ...section,
       items: section.items.map((item) =>
-        item.crumb[0] === area.workspace.name ? { ...item, crumb: [branch, item.crumb[1]] } : item,
+        item.crumb[0] === area.workspace.name ? { ...item, crumb: [workspaceName, item.crumb[1]] } : item,
       ),
     })),
   }

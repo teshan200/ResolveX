@@ -98,6 +98,13 @@ public class FormService {
 		return detail(find(tenantId, id));
 	}
 
+	/** Every version of a form, newest first: the draft, the live one and the retired ones. */
+	@Transactional(readOnly = true)
+	public List<VersionView> history(UUID tenantId, String id) {
+		FeedbackForm form = find(tenantId, id);
+		return this.versions.findByFormIdOrderByNumberDesc(form.getId()).stream().map(FormService::view).toList();
+	}
+
 	/** A new form: active, with Draft v1. */
 	@Transactional
 	public FormDetail create(UUID tenantId, FormRequests.Create request) {

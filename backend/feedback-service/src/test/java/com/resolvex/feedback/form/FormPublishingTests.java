@@ -46,16 +46,16 @@ class FormPublishingTests {
 
 	private static final String READY = """
 			{"name":"Guest feedback · Dine-in","questions":[
-			  {"id":"q1","type":"rating","text":"How was your visit today?","required":true,"aiHint":true,"options":[]},
-			  {"id":"q2","type":"choice","text":"How did you dine?","required":true,"aiHint":true,
+			  {"id":"q1","type":"rating","text":"How was your visit today?","required":true,"options":[]},
+			  {"id":"q2","type":"choice","text":"How did you dine?","required":true,
 			   "options":["Dine in","Takeaway","Delivery"]}
 			]}
 			""";
 
 	private static final String CHANGED = """
 			{"name":"Guest feedback · Dine-in (new)","questions":[
-			  {"id":"q1","type":"rating","text":"How was your visit today?","required":true,"aiHint":true,"options":[]},
-			  {"id":"q3","type":"tiles","text":"Which area was the problem?","required":true,"aiHint":true,
+			  {"id":"q1","type":"rating","text":"How was your visit today?","required":true,"options":[]},
+			  {"id":"q3","type":"tiles","text":"Which area was the problem?","required":true,
 			   "options":["Food","Service","Cleanliness"]}
 			]}
 			""";
@@ -108,6 +108,30 @@ class FormPublishingTests {
 		return send(post("/api/v1/forms/" + id + "/publish"));
 	}
 
+	// ---- version history ----
+
+	@Test
+	void historyListsEveryVersionNewestFirst() throws Exception {
+		String id = newForm();
+		autosave(id, READY);
+		publish(id).andExpect(status().isOk());
+		autosave(id, CHANGED);
+		publish(id).andExpect(status().isOk());
+		autosave(id, READY);
+
+		send(get("/api/v1/forms/" + id + "/versions")).andExpect(status().isOk())
+			.andExpect(jsonPath("$[*].number", contains(3, 2, 1)))
+			.andExpect(jsonPath("$[*].state", contains("Draft", "Published", "Retired")))
+			.andExpect(jsonPath("$[2].questions[*].id", contains("q1", "q2")));
+	}
+
+	@Test
+	void anotherCompanyCannotReadTheHistory() throws Exception {
+		String id = newForm();
+		asTenantAdmin(OTHER_TENANT);
+		send(get("/api/v1/forms/" + id + "/versions")).andExpect(status().isNotFound());
+	}
+
 	// ---- autosave ----
 
 	@Test
@@ -123,6 +147,14 @@ class FormPublishingTests {
 		autosave(id, CHANGED).andExpect(jsonPath("$.draft.number").value(1))
 			.andExpect(jsonPath("$.draft.questions[*].id", contains("q1", "q3")));
 		send(get("/api/v1/forms/" + id)).andExpect(jsonPath("$.draft.name").value("Guest feedback · Dine-in (new)"));
+	}
+
+	@Test
+	void aFieldThatNoLongerExistsIsIgnored() throws Exception {
+		String id = newForm();
+		autosave(id, """
+				{"name":"Old client","questions":[{"id":"q1","type":"rating","text":"How was it?","aiHint":true}]}
+				""").andExpect(status().isOk()).andExpect(jsonPath("$.draft.questions[0].aiHint").doesNotExist());
 	}
 
 	@Test

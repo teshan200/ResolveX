@@ -1,5 +1,7 @@
 package com.resolvex.feedback.form;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.resolvex.feedback.form.FormResponses.FormDetail;
 import com.resolvex.feedback.form.FormResponses.FormList;
+import com.resolvex.feedback.form.FormResponses.VersionView;
 import com.resolvex.feedback.identity.Caller;
 
 /** Feedback forms of the caller's company. Only tenant administrators reach this (see SecurityConfig). */
@@ -37,6 +40,12 @@ class FormController {
 	@GetMapping("/{id}")
 	FormDetail get(@AuthenticationPrincipal Caller caller, @PathVariable String id) {
 		return this.service.get(caller.tenantId(), id);
+	}
+
+	/** Version history, newest first. */
+	@GetMapping("/{id}/versions")
+	List<VersionView> history(@AuthenticationPrincipal Caller caller, @PathVariable String id) {
+		return this.service.history(caller.tenantId(), id);
 	}
 
 	@PostMapping
