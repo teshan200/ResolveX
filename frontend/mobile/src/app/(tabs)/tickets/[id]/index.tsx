@@ -7,7 +7,7 @@ import { AiConfidenceBadge } from '@/components/tickets/ai-confidence-badge';
 import { EscalationBanner } from '@/components/tickets/escalation-banner';
 import { LockedActionBar } from '@/components/tickets/locked-action-bar';
 import { SlaCard } from '@/components/tickets/sla-card';
-import { TicketActionBar } from '@/components/tickets/ticket-action-bar';
+import { ClaimedActionBar, TicketActionBar } from '@/components/tickets/ticket-action-bar';
 import { PriorityBadge, SlaTimer, StatusBadge } from '@/components/tickets/ticket-badges';
 import { DetailTabs, TicketDetailsCard } from '@/components/tickets/ticket-details-card';
 import type { TicketDetailRow } from '@/components/tickets/ticket-details-card';
@@ -92,6 +92,10 @@ function getDetailRows(ticket: TicketDetail): TicketDetailRow[] {
 }
 
 function TicketOverview({ ticket }: { ticket: TicketDetail }) {
+  const isClaimed = ticket.status === 'claimed' || ticket.status === 'inProgress';
+  // Nothing is left to time once a ticket is resolved or closed.
+  const isDone = ticket.status === 'resolved' || ticket.status === 'closed';
+
   return (
     <>
       <ScrollView contentContainerStyle={styles.content}>
@@ -102,7 +106,7 @@ function TicketOverview({ ticket }: { ticket: TicketDetail }) {
             <AiConfidenceBadge confidence={ticket.aiConfidence} />
           )}
         </View>
-        {ticket.slaDetail && <SlaCard state={ticket.sla.state} detail={ticket.slaDetail} />}
+        {ticket.slaDetail && !isDone && <SlaCard state={ticket.sla.state} detail={ticket.slaDetail} />}
         <TicketInfoCard
           title={ticket.title}
           description={ticket.description}
@@ -120,6 +124,16 @@ function TicketOverview({ ticket }: { ticket: TicketDetail }) {
               ? () =>
                   router.push({ pathname: '/tickets/[id]/claim', params: { id: ticket.id } })
               : undefined
+          }
+        />
+      )}
+      {isClaimed && ticket.sla.state !== 'breached' && (
+        <ClaimedActionBar
+          onUpdate={() =>
+            router.push({ pathname: '/tickets/[id]/update-progress', params: { id: ticket.id } })
+          }
+          onResolve={() =>
+            router.push({ pathname: '/tickets/[id]/resolve', params: { id: ticket.id } })
           }
         />
       )}

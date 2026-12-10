@@ -5,6 +5,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ClaimConfirmSheet, ClaimSheetFrame } from '@/components/tickets/claim-confirm-sheet';
 import { Brand, InterFonts, Spacing } from '@/constants/theme';
 import { useTicketDetail } from '@/hooks/use-ticket-detail';
+import { getSlaPolicy } from '@/services/sla-policy';
 import { ticketsRepository } from '@/services/tickets';
 import { canClaimTicket, formatAckSla } from '@/utils/ticket-claim';
 
@@ -30,8 +31,8 @@ export default function ClaimTicketScreen() {
     setSaving(true);
     try {
       await ticketsRepository.claimTicket(ticket.id);
-      // Replaces the sheet, so Back from Update progress returns to the screen the claim started on.
-      router.replace({ pathname: '/tickets/[id]/update-progress', params: { id: ticket.id } });
+      // Closes the sheet onto the claimed ticket, which now shows the "Resolve within" timer.
+      router.dismissTo({ pathname: '/tickets/[id]', params: { id: ticket.id } });
     } catch {
       inFlight.current = false;
       setSaving(false);
@@ -43,7 +44,7 @@ export default function ClaimTicketScreen() {
     return (
       <ClaimConfirmSheet
         ticketNumber={ticket.ticketNumber}
-        ackSlaText={formatAckSla(ticket.slaDetail)}
+        ackSlaText={formatAckSla(getSlaPolicy()[ticket.priority], ticket.slaDetail)}
         saving={saving}
         onConfirm={handleConfirm}
         onCancel={goBack}

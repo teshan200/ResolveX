@@ -1,6 +1,22 @@
-import type { TicketDetailContent, TicketSummary } from '@/types/ticket';
+import { getSlaPolicy } from '@/services/sla-policy';
+import type { TicketDetailContent, TicketPriority, TicketSummary } from '@/types/ticket';
+import { formatClock, getSlaState } from '@/utils/sla-policy';
+import { createResolveSla, formatSlaPolicy } from '@/utils/ticket-claim';
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
+
+/** Seconds already used on the sample tickets that are claimed or in progress. */
+const ELAPSED_1045 = 35 * 60 + 50;
+const ELAPSED_1047 = 13 * 60 + 55;
+
+function resolveTimer(priority: TicketPriority, elapsedSeconds: number): TicketSummary['sla'] {
+  const { resolveMinutes, warnAtPercent } = getSlaPolicy()[priority];
+  const totalSeconds = resolveMinutes * 60;
+  return {
+    state: getSlaState(elapsedSeconds, totalSeconds, warnAtPercent),
+    label: `${formatClock(totalSeconds - elapsedSeconds)} left`,
+  };
+}
 
 /** Development-only sample tickets mirroring the Figma "Tickets" screen. Timestamps are relative to now. */
 export function createMockTickets(): TicketSummary[] {
@@ -36,7 +52,7 @@ export function createMockTickets(): TicketSummary[] {
       branchName: 'Colombo Branch',
       servicePoint: 'Counter 2',
       createdAt: minutesAgo(35),
-      sla: { state: 'onTrack', label: '24:10 left' },
+      sla: resolveTimer('medium', ELAPSED_1045),
     },
     {
       id: 't-1036',
@@ -58,7 +74,7 @@ export function createMockTickets(): TicketSummary[] {
       branchName: 'Colombo Branch',
       servicePoint: 'Table 3',
       createdAt: minutesAgo(20),
-      sla: { state: 'onTrack', label: '31:05 left' },
+      sla: resolveTimer('normal', ELAPSED_1047),
     },
     {
       id: 't-1030',
@@ -144,12 +160,14 @@ export function createMockTicketDetails(): Record<string, TicketDetailContent> {
         elapsedSeconds: 6 * 60 + 18,
         totalSeconds: 15 * 60,
         escalatesTo: 'Supervisor',
-        policy: 'High · 15m ack / 45m fix',
+        policy: formatSlaPolicy('high', getSlaPolicy().high),
       },
       timeline: [],
     },
     't-1045': {
       description: '“The bill doesn’t match what we ordered.”',
+      assignedTo: 'Dinesh K. (you)',
+      slaDetail: createResolveSla('medium', getSlaPolicy().medium, ELAPSED_1045),
       timeline: [{ id: 'e-1045-1', kind: 'claimed', actor: 'you', at: minutesAgo(30) }],
     },
     't-1036': {
@@ -161,6 +179,8 @@ export function createMockTicketDetails(): Record<string, TicketDetailContent> {
     },
     't-1047': {
       description: '“We’ve been waiting a long time for our table to be served.”',
+      assignedTo: 'Dinesh K. (you)',
+      slaDetail: createResolveSla('normal', getSlaPolicy().normal, ELAPSED_1047),
       timeline: [
         { id: 'e-1047-2', kind: 'progress', actor: 'you', at: minutesAgo(10) },
         { id: 'e-1047-1', kind: 'claimed', actor: 'you', at: minutesAgo(15) },

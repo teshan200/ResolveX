@@ -3,15 +3,12 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Brand, InterFonts, Radius, TicketColors } from '@/constants/theme';
 import type { SlaState, TicketSlaDetail } from '@/types/ticket';
+import { formatClock } from '@/utils/sla-policy';
+import { RESOLVE_SLA_PHASE } from '@/utils/ticket-claim';
 
+const RESOLVE_BORDER = '#fecaca';
 const WARNING_BORDER = '#fde68a';
 const WARNING_SOLID = '#d97706';
-
-function formatClock(totalSeconds: number): string {
-  const seconds = Math.max(0, Math.round(totalSeconds));
-  const minutes = Math.floor(seconds / 60);
-  return `${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-}
 
 type SlaCardProps = {
   state: SlaState;
@@ -19,8 +16,10 @@ type SlaCardProps = {
 };
 
 export function SlaCard({ state, detail }: SlaCardProps) {
-  const colors = TicketColors.sla[state];
-  const isWarning = state === 'warning';
+  // The resolution timer is always red, whatever the SLA state.
+  const isResolve = detail.phase === RESOLVE_SLA_PHASE;
+  const colors = TicketColors.sla[isResolve ? 'breached' : state];
+  const isWarning = !isResolve && state === 'warning';
   const progress = Math.min(1, Math.max(0, detail.elapsedSeconds / detail.totalSeconds));
 
   return (
@@ -29,7 +28,7 @@ export function SlaCard({ state, detail }: SlaCardProps) {
         styles.card,
         {
           backgroundColor: colors.bg,
-          borderColor: isWarning ? WARNING_BORDER : Brand.borderSubtle,
+          borderColor: isResolve ? RESOLVE_BORDER : isWarning ? WARNING_BORDER : Brand.borderSubtle,
         },
       ]}>
       <View style={styles.top}>

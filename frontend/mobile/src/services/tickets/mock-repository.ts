@@ -1,6 +1,8 @@
 import { createMockTicketDetails, createMockTickets } from '@/mock-data/tickets';
+import { getSlaPolicy } from '@/services/sla-policy';
 import type { TicketDetailContent, TicketSummary } from '@/types/ticket';
-import { canClaimTicket } from '@/utils/ticket-claim';
+import { formatClock } from '@/utils/sla-policy';
+import { canClaimTicket, createResolveSla } from '@/utils/ticket-claim';
 import { canUpdateProgress } from '@/utils/ticket-progress';
 import { ESCALATION_TARGET } from '@/utils/ticket-resolve';
 
@@ -123,11 +125,16 @@ export function createMockTicketsRepository(
       if (!ticket || !canClaimTicket(ticket)) {
         throw new Error('Ticket cannot be claimed');
       }
-      tickets = tickets.map((item) => (item.id === id ? { ...item, status: 'claimed' } : item));
       const content = details[id] ?? { description: '', timeline: [] };
+      const slaDetail = createResolveSla(ticket.priority, getSlaPolicy()[ticket.priority]);
+      const label = `${formatClock(slaDetail.totalSeconds)} left`;
+      tickets = tickets.map((item) =>
+        item.id === id ? { ...item, status: 'claimed', sla: { state: 'onTrack', label } } : item,
+      );
       details[id] = {
         ...content,
         assignedTo: content.assignedTo ?? CURRENT_USER_LABEL,
+        slaDetail,
         timeline: [
           { id: `e-${id}-claimed-${Date.now()}`, kind: 'claimed', actor: 'you', at: new Date().toISOString() },
           ...content.timeline,

@@ -53,6 +53,27 @@ export function TicketActionBar({ onClaim }: TicketActionBarProps) {
   );
 }
 
+type ClaimedActionBarProps = {
+  onUpdate: () => void;
+  onResolve: () => void;
+};
+
+/** Actions for a ticket the staff member has claimed. */
+export function ClaimedActionBar({ onUpdate, onResolve }: ClaimedActionBarProps) {
+  return (
+    <View style={styles.bar}>
+      <Pressable accessibilityRole="button" onPress={onResolve} style={styles.claim}>
+        <Text style={styles.claimText}>Resolve ticket</Text>
+      </Pressable>
+      <View style={styles.secondary}>
+        <Pressable accessibilityRole="button" onPress={onUpdate} style={styles.secondaryButton}>
+          <Text style={styles.secondaryText}>Update progress</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   bar: {
     gap: 8,
