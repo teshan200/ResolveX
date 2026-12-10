@@ -1,7 +1,12 @@
 // Small fetch wrapper for the public (no sign-in) feedback-service endpoints.
 
+// Target architecture: every call goes through the API Gateway (:8080), which routes to the services
+// and rate-limits public traffic. Until the gateway exists, calls go straight to feedback-service (:8083).
+// Set VITE_API_GATEWAY_URL once the gateway is up and nothing else needs to change.
 export const FEEDBACK_API_URL: string =
-  import.meta.env.VITE_FEEDBACK_API_URL ?? 'http://localhost:8083'
+  import.meta.env.VITE_API_GATEWAY_URL ??
+  import.meta.env.VITE_FEEDBACK_API_URL ??
+  'http://localhost:8083'
 
 /** Set VITE_FEEDBACK_MOCK=true to use built-in sample data instead of calling feedback-service. */
 export const USE_MOCK_API = import.meta.env.VITE_FEEDBACK_MOCK === 'true'

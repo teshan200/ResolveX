@@ -5,6 +5,7 @@ import { CaseDetailPage } from '../pages/CaseDetailPage'
 import { GuestFeedbackPage } from '../pages/GuestFeedbackPage'
 import { InvalidQrPage } from '../pages/InvalidQrPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
+import { QrEntryPage } from '../pages/QrEntryPage'
 import { RateLimitedPage } from '../pages/RateLimitedPage'
 import { SubmissionSuccessPage } from '../pages/SubmissionSuccessPage'
 import { SurveyExpiredPage } from '../pages/SurveyExpiredPage'
@@ -14,6 +15,8 @@ import { TrackCasePage } from '../pages/TrackCasePage'
 
 // Route table for the public feedback app. Screens that are not built yet fall back to a placeholder.
 const screens: Array<{ path: string; title: string; element?: ReactElement }> = [
+  // What a scanned QR code opens: <customer web>/f/<public code>.
+  { path: 'f/:code', title: 'Guest Feedback (QR)', element: <QrEntryPage /> },
   { path: 'feedback/:qrId', title: 'Guest Feedback', element: <GuestFeedbackPage /> },
   {
     path: 'feedback/:qrId/success',
