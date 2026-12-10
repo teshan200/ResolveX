@@ -10,10 +10,10 @@ import { Brand, InterFonts, Spacing, TicketColors } from '@/constants/theme';
 import { useHomeSummary } from '@/hooks/use-home-summary';
 import type { HomeSummary } from '@/types/home';
 import { formatShiftEnd, getGreeting } from '@/utils/home';
+import { TICKET_ACTION_HANDLERS, openTicket } from '@/utils/ticket-navigation';
 
 const FIGMA_STATUS_BAR_HEIGHT = 44;
 
-// Ticket detail screens are not built yet, so tickets open the Tickets tab for now.
 const openTickets = () => router.navigate('/tickets');
 
 export default function HomeScreen() {
@@ -117,7 +117,12 @@ function HomeContent({ summary }: { summary: HomeSummary }) {
       ) : (
         <View style={styles.list}>
           {urgentTickets.map((ticket) => (
-            <TicketCard key={ticket.id} ticket={ticket} onPress={openTickets} />
+            <TicketCard
+              key={ticket.id}
+              ticket={ticket}
+              onPress={openTicket}
+              actionHandlers={TICKET_ACTION_HANDLERS}
+            />
           ))}
         </View>
       )}

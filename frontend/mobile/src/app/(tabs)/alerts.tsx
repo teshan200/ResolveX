@@ -100,7 +100,11 @@ export default function AlertsScreen() {
                     isLast={index === group.items.length - 1}
                     onPress={(pressed) => {
                       markAsRead(pressed.id);
-                      router.push({ pathname: '/tickets/[id]', params: { id: pressed.ticketId } });
+                      // Loads the Tickets list underneath if that tab hasn't been opened yet.
+                      router.push(
+                        { pathname: '/tickets/[id]', params: { id: pressed.ticketId } },
+                        { withAnchor: true },
+                      );
                     }}
                   />
                 ))}
