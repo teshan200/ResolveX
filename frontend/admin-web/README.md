@@ -94,7 +94,7 @@ The plan flow is Choose Plan (`/choose-plan`), Payment (`/payment`), then Onboar
 | BM · Resolution Approvals | `/branch/approvals` | Placeholder | `GET /approvals`, `POST /approvals/{id}/decision` |
 | BM · Escalation Inbox | `/branch/escalations` | Placeholder | `GET /escalations` |
 | BM · Staff & Workload | `/branch/staff` | Placeholder | `GET /analytics/staff` |
-| BM · Employees, Add Employee, Employee Detail | `/branch/employees` | Placeholder | `GET /employees`, `POST /employees`, `GET /employees/{id}` |
+| BM · Employees, Add Employee, Employee Detail | `/branch/employees` | Built, connected to org-service: the manager's own branch only. Breaks (Approve Break, Back to Shift) are not stored by the backend yet. | `GET /my-branch`, `GET /my-branch/employees`, `POST /my-branch/employees`, `GET /my-branch/employees/{id}/profile`, `GET /my-branch/designations` |
 | BM · QR Codes, Generate QR Codes, Rename QR Code | `/branch/qr-codes` | Placeholder | `GET /qr-codes`, `POST /qr-codes`, `PATCH /qr-codes/{id}` |
 | BM · Branch Analytics | `/branch/analytics` | Placeholder | `GET /analytics/branches` |
 
