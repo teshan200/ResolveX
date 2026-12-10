@@ -14,7 +14,7 @@ const SESSION_KEY = 'resolvex.session';
 
 type SavedSession = Pick<AuthTokens, 'accessToken' | 'expiresAt'>;
 
-export type RestoredSession = { user: Me; expiresAt: number };
+export type RestoredSession = { user: Me; accessToken: string; expiresAt: number };
 
 /** Failing to save only means signing in again next time, so errors are not passed on. */
 export async function saveSession({ accessToken, expiresAt }: AuthTokens): Promise<void> {
@@ -66,7 +66,7 @@ export async function restoreSession(): Promise<RestoredSession | null> {
       await clearSession();
       return null;
     }
-    return { user, expiresAt: saved.expiresAt };
+    return { user, accessToken: saved.accessToken, expiresAt: saved.expiresAt };
   } catch {
     // The server could not be reached or refused the token. Keep it for the next start.
     return null;

@@ -23,4 +23,6 @@ export const apiConfig = {
    * Android emulator, or the computer's network IP from a phone.
    */
   tenantServiceUrl: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8081',
+  /** org-service (employees and breaks). Same host as above, on its own port. */
+  orgServiceUrl: process.env.EXPO_PUBLIC_ORG_API_URL ?? 'http://localhost:8082',
 };

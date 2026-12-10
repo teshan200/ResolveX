@@ -1,3 +1,4 @@
+import type { AvailabilityState } from '@/types/availability';
 import type { ProfileData } from '@/types/profile';
 
 /**
@@ -9,9 +10,11 @@ export type ProfileRepository = {
 };
 
 export type AvailabilityRepository = {
+  /** Where the staff member stands now, including the Branch Manager's decision. */
+  getAvailability(): Promise<AvailabilityState>;
   /**
    * Records a request to become unavailable. Resolving means the request was submitted,
-   * not approved: the decision arrives separately and is applied via `applyDecision`.
+   * not approved: the decision shows up in a later `getAvailability`.
    */
   requestUnavailability(): Promise<void>;
 };
