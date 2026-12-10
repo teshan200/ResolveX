@@ -32,6 +32,8 @@ public class SecurityConfig {
 				.requestMatchers("/actuator/health/**", "/actuator/health", "/actuator/info").permitAll()
 				// A branch manager sees their own branch and its employees (the branch comes from who they are).
 				.requestMatchers("/api/v1/my-branch", "/api/v1/my-branch/**").hasRole("BRANCH_MANAGER")
+				// Staff read their own details and ask for their own break from the mobile app.
+				.requestMatchers("/api/v1/my-break", "/api/v1/my-profile").hasRole("STAFF")
 				// Only an onboarded (verified, active) tenant administrator may use the tenant dashboard API.
 				.requestMatchers("/api/v1/**").hasRole("TENANT_ADMIN")
 				.anyRequest().denyAll())

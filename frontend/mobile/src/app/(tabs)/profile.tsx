@@ -12,7 +12,6 @@ import { useAvailability } from '@/hooks/use-availability';
 import { useProfile } from '@/hooks/use-profile';
 import { useSession } from '@/hooks/use-session';
 import { getShiftStatusLabel } from '@/utils/availability';
-import { formatShiftRange } from '@/utils/profile';
 
 const FIGMA_STATUS_BAR_HEIGHT = 44;
 
@@ -35,7 +34,7 @@ export default function ProfileScreen() {
           <>
             <IdentityCard
               staff={profile.staff}
-              shiftStatus={getShiftStatusLabel(availability, formatShiftRange(profile.shift))}
+              shiftStatus={getShiftStatusLabel(availability)}
             />
             <BreakCard availability={availability} onRequestBreak={requestUnavailability} />
           </>

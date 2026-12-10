@@ -13,6 +13,10 @@ public record Caller(String subject, String email, String name, UUID tenantId, S
 		return this.enabled && this.tenantId != null && "TENANT_ADMIN".equals(this.role);
 	}
 
+	public boolean isStaff() {
+		return this.enabled && this.tenantId != null && "STAFF".equals(this.role);
+	}
+
 	public boolean isBranchManager() {
 		return this.enabled && this.tenantId != null && "BRANCH_MANAGER".equals(this.role);
 	}
