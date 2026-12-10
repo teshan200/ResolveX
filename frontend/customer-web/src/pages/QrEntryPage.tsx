@@ -5,6 +5,7 @@ import { FeedbackForm } from '../features/feedback/FeedbackForm'
 import type { PublicQr } from '../features/forms/types'
 import { ApiError } from '../services/apiClient'
 import { getPublicQr } from '../services/qrService'
+import { useHeaderBranding } from '../layout/headerBranding'
 
 type LoadState =
   | { status: 'loading' }
@@ -17,6 +18,9 @@ export function QrEntryPage() {
   const { code = '' } = useParams()
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+
+  // The header names the branch the QR code belongs to. The API does not return the company yet.
+  useHeaderBranding(load.status === 'ready' ? { title: load.qr.branch } : null)
 
   useEffect(() => {
     let cancelled = false
