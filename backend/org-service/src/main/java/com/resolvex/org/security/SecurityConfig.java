@@ -30,8 +30,8 @@ public class SecurityConfig {
 			.sessionManagement((sessions) -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests((requests) -> requests
 				.requestMatchers("/actuator/health/**", "/actuator/health", "/actuator/info").permitAll()
-				// A branch manager may ask which branch they run (other services use this); nothing else here.
-				.requestMatchers("/api/v1/my-branch").hasRole("BRANCH_MANAGER")
+				// A branch manager sees their own branch and its employees (the branch comes from who they are).
+				.requestMatchers("/api/v1/my-branch", "/api/v1/my-branch/**").hasRole("BRANCH_MANAGER")
 				// Only an onboarded (verified, active) tenant administrator may use the tenant dashboard API.
 				.requestMatchers("/api/v1/**").hasRole("TENANT_ADMIN")
 				.anyRequest().denyAll())
