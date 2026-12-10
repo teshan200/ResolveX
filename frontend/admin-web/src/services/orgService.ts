@@ -340,7 +340,11 @@ async function mockListEmployees(filter: EmployeeFilter = {}): Promise<EmployeeL
     order,
   } = filter
 
-  const scoped = employeeStore.filter((e) => branchId === 'All' || e.branchId === branchId).map(withLevel)
+  // A Branch Manager's list leaves out the manager's own record.
+  const listed = (e: Employee) => !inBranchArea() || e.designation !== BRANCH_MANAGER_DESIGNATION
+  const scoped = employeeStore
+    .filter((e) => (branchId === 'All' || e.branchId === branchId) && listed(e))
+    .map(withLevel)
   const matched = scoped.filter((e) => {
     if (query && !`${e.name} ${e.email}`.toLowerCase().includes(query)) return false
     if (designation !== 'All' && e.designation !== designation) return false
@@ -364,9 +368,12 @@ async function mockListEmployees(filter: EmployeeFilter = {}): Promise<EmployeeL
   // The sample data holds a few rows, but the screen reports the whole company (486 employees).
   // Totals start from the Figma figures and follow any change made to the sample rows.
   // The whole company starts from 486 and the Colombo branch from 38. Other branches count their rows.
-  const baseline = branchId === 'All' ? employeeTotals : branchId === 'colombo' ? colomboEmployeeTotals : null
-  const now = employeeCounts(employeeStore.filter((e) => branchId === 'All' || e.branchId === branchId))
-  const seed = employeeCounts(seedEmployees.filter((e) => branchId === 'All' || e.branchId === branchId))
+  const colombo = inBranchArea()
+    ? { ...colomboEmployeeTotals, all: colomboEmployeeTotals.all - 1, active: colomboEmployeeTotals.active - 1 }
+    : colomboEmployeeTotals
+  const baseline = branchId === 'All' ? employeeTotals : branchId === 'colombo' ? colombo : null
+  const now = employeeCounts(employeeStore.filter((e) => (branchId === 'All' || e.branchId === branchId) && listed(e)))
+  const seed = employeeCounts(seedEmployees.filter((e) => (branchId === 'All' || e.branchId === branchId) && listed(e)))
   const counts = baseline
     ? {
         all: baseline.all + now.all - seed.all,
@@ -570,10 +577,18 @@ async function mockRemoveEmployee(id: string): Promise<void> {
 }
 
 
-// ---- Real employees (org-service). The Branch Manager area (/branch) keeps the sample data: it is not built yet,
-// and org-service only serves tenant administrators. VITE_ORG_MOCK=true keeps the sample data everywhere. ----
+// ---- Real employees (org-service). A Branch Manager (the /branch area) has their own endpoints, which only ever
+// see their own branch. VITE_ORG_MOCK=true keeps the sample data everywhere. ----
 
-const realEmployees = () => !useMock && !window.location.pathname.startsWith('/branch')
+const realEmployees = () => !useMock
+const inBranchArea = () => window.location.pathname.startsWith('/branch')
+const employeesPath = () => (inBranchArea() ? '/api/v1/my-branch/employees' : '/api/v1/employees')
+
+/** The branch the signed-in Branch Manager looks after. */
+export async function getMyBranch(): Promise<{ id: string; name: string }> {
+  if (!realEmployees()) return { id: 'colombo', name: 'Colombo Branch' }
+  return orgGet<{ id: string; name: string }>('/api/v1/my-branch')
+}
 
 /** What org-service sends for an employee. */
 type EmployeeView = Omit<EmployeeRow, 'lastActive' | 'returnAt'> & { lastActiveAt: string | null; createdAt: string }
@@ -636,7 +651,7 @@ export async function listEmployees(filter: EmployeeFilter = {}): Promise<Employ
     query.set('direction', sort.direction)
   }
   const result = await orgGet<Omit<EmployeeList, 'items' | 'needsDesignation'> & { items: EmployeeView[]; needsDesignation: EmployeeView[] }>(
-    `/api/v1/employees?${query}`,
+    `${employeesPath()}?${query}`,
   )
   return { ...result, items: result.items.map(toRow), needsDesignation: result.needsDesignation.map(toRow) }
 }
@@ -654,7 +669,7 @@ export async function getEmployeeProfile(id: string): Promise<EmployeeProfile> {
   if (!realEmployees()) return mockGetEmployeeProfile(id)
   try {
     const profile = await orgGet<{ employee: EmployeeView; slaMet: string; complaints: ProfileComplaint[] }>(
-      `/api/v1/employees/${encodeURIComponent(id)}/profile`,
+      `${employeesPath()}/${encodeURIComponent(id)}/profile`,
     )
     return { ...profile, employee: toRow(profile.employee) }
   } catch (error) {
@@ -669,7 +684,9 @@ export async function listBranchOptions(): Promise<BranchOption[]> {
 
 export async function listEligibleDesignations(): Promise<DesignationGroup[]> {
   if (!realEmployees()) return mockListEligibleDesignations()
-  const result = await orgGet<{ groups: DesignationGroup[]; unusedCount: number }>('/api/v1/hierarchy/eligible')
+  const result = await orgGet<{ groups: DesignationGroup[]; unusedCount: number }>(
+    inBranchArea() ? '/api/v1/my-branch/designations' : '/api/v1/hierarchy/eligible',
+  )
   realUnusedDesignations = result.unusedCount
   return result.groups
 }
@@ -677,7 +694,10 @@ export async function listEligibleDesignations(): Promise<DesignationGroup[]> {
 export async function addEmployee(input: NewEmployee): Promise<EmployeeRow> {
   if (!realEmployees()) return mockAddEmployee(input)
   try {
-    return toRow(await authedJson<EmployeeView>(ORG_API_URL, 'POST', '/api/v1/employees', input))
+    // A Branch Manager sends no branch: org-service uses their own.
+    const { name, email, designation, status } = input
+    const body = inBranchArea() ? { name, email, designation, status } : input
+    return toRow(await authedJson<EmployeeView>(ORG_API_URL, 'POST', employeesPath(), body))
   } catch (error) {
     return asOrgError(error)
   }

@@ -24,6 +24,10 @@ public class ApiException extends RuntimeException {
 		return new ApiException(409, message, Map.of(field, message));
 	}
 
+	public static ApiException forbidden(String message) {
+		return new ApiException(403, message, Map.of());
+	}
+
 	public static ApiException notFound(String message) {
 		return new ApiException(404, message, Map.of());
 	}

@@ -260,6 +260,49 @@ class EmployeeAccountTests {
 	}
 
 	@Test
+	void aBranchManagerCanAddStaffToTheirOwnCompany() throws Exception {
+		givenBranchManager();
+		when(this.identity.createUser(any())).thenReturn("emp-sub-bm-1");
+		UUID employeeId = UUID.randomUUID();
+
+		save("manager-tok", employeeId, "Nimal Silva", "nimal" + DOMAIN, "STAFF").andExpect(status().isOk())
+			.andExpect(jsonPath("$.invited").value(true));
+
+		TenantUser account = this.users.findByEmployeeId(employeeId).orElseThrow();
+		assertThat(account.getTenantId()).isEqualTo(this.tenantId);
+		assertThat(account.getRole()).isEqualTo(UserRole.STAFF);
+	}
+
+	@Test
+	void aBranchManagerCannotAddAManagerOrAnAdministrator() throws Exception {
+		givenBranchManager();
+
+		save("manager-tok", UUID.randomUUID(), "Nimal Silva", "nimal" + DOMAIN, "BRANCH_MANAGER")
+			.andExpect(status().isForbidden());
+		save("manager-tok", UUID.randomUUID(), "Nimal Silva", "nimal" + DOMAIN, "TENANT_ADMIN")
+			.andExpect(status().isBadRequest());
+
+		verify(this.identity, never()).createUser(any());
+	}
+
+	@Test
+	void aBranchManagerCannotChangeRemoveOrReinviteAnAccount() throws Exception {
+		givenBranchManager();
+		when(this.identity.createUser(any())).thenReturn("emp-sub-bm-2");
+		UUID employeeId = UUID.randomUUID();
+		save("owner-tok", employeeId, "Nimal Silva", "nimal" + DOMAIN, "STAFF").andExpect(status().isOk());
+
+		save("manager-tok", employeeId, "Taken Over", "attacker" + DOMAIN, "STAFF").andExpect(status().isForbidden());
+		this.mockMvc.perform(delete("/api/v1/employee-accounts/" + employeeId).header("Authorization", "Bearer manager-tok"))
+			.andExpect(status().isForbidden());
+		this.mockMvc.perform(post("/api/v1/employee-accounts/" + employeeId + "/invitation")
+			.header("Authorization", "Bearer manager-tok")).andExpect(status().isForbidden());
+
+		assertThat(this.users.findByEmployeeId(employeeId).orElseThrow().getEmail()).isEqualTo("nimal" + DOMAIN);
+		verify(this.identity, never()).deleteUser(anyString());
+	}
+
+	@Test
 	void theInvitationCanBeSentAgainUntilThePasswordIsChosen() throws Exception {
 		when(this.identity.createUser(any())).thenReturn("emp-sub-6");
 		UUID employeeId = UUID.randomUUID();
@@ -325,6 +368,13 @@ class EmployeeAccountTests {
 				Instant.now().minus(Duration.ofDays(8)), Instant.now().minus(Duration.ofDays(1))));
 
 		accept(token, "N3wStr0ngPass!").andExpect(status().isBadRequest());
+	}
+
+	/** A branch manager of the first company; removed with the other test accounts after the test. */
+	private void givenBranchManager() {
+		this.users.saveAndFlush(new TenantUser(UUID.randomUUID(), "manager-sub", this.tenantId, "manager" + DOMAIN,
+				"Test Manager", UserRole.BRANCH_MANAGER, UserStatus.ACTIVE, Instant.now()));
+		givenToken("manager-tok", "manager-sub", "manager" + DOMAIN);
 	}
 
 	private ResultActions save(String token, UUID employeeId, String name, String email, String role) throws Exception {

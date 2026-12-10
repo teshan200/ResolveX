@@ -15,7 +15,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.resolvex.tenant.security.CurrentUser;
 
-/** Called by org-service, with the administrator's own token, when employees are added, changed or removed. */
+/**
+ * Called by org-service, with the caller's own token, when employees are added, changed or removed. A branch manager
+ * can only add one.
+ */
 @RestController
 @RequestMapping("/api/v1/employee-accounts")
 class EmployeeAccountController {

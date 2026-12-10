@@ -79,6 +79,17 @@ public class EmployeeService {
 	 */
 	public EmployeeList list(UUID tenantId, String search, String branchId, String designation, String level,
 			String status, String sort, String direction, int page, int pageSize) {
+		return list(tenantId, search, branchId, designation, level, status, sort, direction, page, pageSize, true);
+	}
+
+	/** A branch manager's own list: the people in the branch, without the Branch Manager (in the counts too). */
+	public EmployeeList listStaff(UUID tenantId, String search, String branchId, String designation, String level,
+			String status, String sort, String direction, int page, int pageSize) {
+		return list(tenantId, search, branchId, designation, level, status, sort, direction, page, pageSize, false);
+	}
+
+	private EmployeeList list(UUID tenantId, String search, String branchId, String designation, String level,
+			String status, String sort, String direction, int page, int pageSize, boolean withManagers) {
 		Directory directory = this.hierarchy.directory(tenantId);
 		return this.transaction.execute((tx) -> {
 			Map<UUID, String> branchNames = branchNames(tenantId);
@@ -86,7 +97,8 @@ public class EmployeeService {
 			List<Employee> scoped = new ArrayList<>();
 			if (isAll(branchId) || branchFilter != null) {
 				for (Employee employee : this.employees.findByTenantIdAndRemovedAtIsNull(tenantId)) {
-					if (branchFilter == null || branchFilter.equals(employee.getBranchId())) {
+					if ((withManagers || !employee.isBranchManager())
+							&& (branchFilter == null || branchFilter.equals(employee.getBranchId()))) {
 						scoped.add(employee);
 					}
 				}
@@ -231,6 +243,12 @@ public class EmployeeService {
 			// Two people added with the same email, or two managers for one branch, at the same moment.
 			throw ApiException.conflict(EMAIL_TAKEN, "email");
 		}
+	}
+
+	/** Adds someone who is not a Branch Manager, for a manager adding to their own branch. */
+	public EmployeeView addStaff(UUID tenantId, String branchId, String name, String email, String designation,
+			String status) {
+		return create(tenantId, new EmployeeRequests.Create(name, email, designation, branchId, status, false));
 	}
 
 	public EmployeeView update(UUID tenantId, String id, EmployeeRequests.Update request) {
