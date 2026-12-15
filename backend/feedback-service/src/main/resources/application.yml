@@ -56,6 +56,12 @@ resolvex:
     open-per-ip:
       max: 120
       window: 1m
+  spam:
+    # Simple checks that need no look at what was written. A form sent sooner than this after it was opened is
+    # refused (a person needs a few seconds; a script does not). The same answers sent again from the same address to
+    # the same QR code within the window get the first tracking code back instead of a second submission. 0s = off.
+    min-fill-time: 2s
+    duplicate-window: 10m
   storage:
     # Customers' photos are kept in a private AWS S3 bucket. Leave the bucket empty to run without photo storage.
     # The access key and secret are secrets: put them only in .env or the environment, never in Git.

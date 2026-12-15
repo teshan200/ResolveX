@@ -58,7 +58,7 @@ class PublicSubmissionController {
 				}
 			}
 		}
-		return this.service.submit(code, key, payload, uploads);
+		return this.service.submit(code, key, payload, uploads, request.getRemoteAddr());
 	}
 
 }

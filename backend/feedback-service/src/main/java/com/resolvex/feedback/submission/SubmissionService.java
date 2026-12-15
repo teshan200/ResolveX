@@ -1,7 +1,12 @@
 package com.resolvex.feedback.submission;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,9 +79,15 @@ public class SubmissionService {
 
 	private final Clock clock;
 
+	private final SpamProperties spam;
+
+	private final DuplicateGuard duplicates;
+
 	public SubmissionService(QrService qrCodes, SubmissionRepository submissions, SubmissionAnswerRepository answers,
 			SubmissionFileRepository files, FileStorage storage, PlatformTransactionManager transactionManager,
-			JsonMapper json, Clock clock) {
+			JsonMapper json, Clock clock, SpamProperties spam, DuplicateGuard duplicates) {
+		this.spam = spam;
+		this.duplicates = duplicates;
 		this.qrCodes = qrCodes;
 		this.submissions = submissions;
 		this.answers = answers;
@@ -93,13 +104,24 @@ public class SubmissionService {
 	 * @param payload the form version and the answers
 	 * @param uploads the photos, one file part per photo question
 	 */
-	public Receipt submit(String publicCode, String idempotencyKey, Payload payload, List<Upload> uploads) {
+	public Receipt submit(String publicCode, String idempotencyKey, Payload payload, List<Upload> uploads,
+			String clientAddress) {
 		SubmitTarget target = this.qrCodes.submitTarget(publicCode);
 		String key = checkKey(idempotencyKey);
 
 		Optional<Submission> earlier = this.submissions.findByQrCodeIdAndIdempotencyKey(target.qrCodeId(), key);
 		if (earlier.isPresent()) {
 			return new Receipt(earlier.get().getTrackingCode());
+		}
+
+		if (payload != null && payload.website() != null && !payload.website().isBlank()) {
+			// The hidden field was filled in, so a script sent this. It is told it worked (with a code that does not
+			// exist), so it has nothing to learn from and no reason to change what it does.
+			return new Receipt(TrackingCodes.next());
+		}
+		if (tooFast(payload)) {
+			throw ApiException.badRequest("Please check your answers and send again",
+					Map.of("form", "That was very quick. Please check your answers and send again."));
 		}
 
 		UUID versionId = parse((payload == null) ? null : payload.versionId());
@@ -115,6 +137,12 @@ public class SubmissionService {
 		List<Checked> checked = AnswerRules.check(target.questions(), payload.answers(), photos.keySet());
 		Map<String, Clean> cleaned = cleanPhotos(photos);
 
+		String fingerprint = fingerprint(target, clientAddress, versionId, checked, cleaned);
+		Optional<String> sameAnswers = this.duplicates.find(fingerprint);
+		if (sameAnswers.isPresent()) {
+			return new Receipt(sameAnswers.get());
+		}
+
 		UUID submissionId = UUID.randomUUID();
 		List<Stored> stored = storePhotos(target, submissionId, cleaned);
 		boolean saved = false;
@@ -125,6 +153,7 @@ public class SubmissionService {
 					this.transaction.executeWithoutResult(
 							(status) -> insert(target, submissionId, versionId, key, code, checked, stored));
 					saved = true;
+					this.duplicates.remember(fingerprint, code);
 					return new Receipt(code);
 				}
 				catch (DataIntegrityViolationException ex) {
@@ -143,6 +172,53 @@ public class SubmissionService {
 				stored.forEach((photo) -> this.storage.delete(photo.key()));
 			}
 		}
+	}
+
+	// ------------------------------------------------------------------------------------------------- spam
+
+	/** True when the form was sent sooner than a person could fill it in. Off when the minimum is zero. */
+	private boolean tooFast(Payload payload) {
+		long minimum = this.spam.minFillTime().toMillis();
+		if (minimum <= 0) {
+			return false;
+		}
+		Long took = (payload == null) ? null : payload.fillMillis();
+		return took == null || took < minimum;
+	}
+
+	/**
+	 * A short code for "this address sent these answers (and these photos) to this QR code". Two sends with the same
+	 * fingerprint are the same submission.
+	 */
+	private String fingerprint(SubmitTarget target, String clientAddress, UUID versionId, List<Checked> checked,
+			Map<String, Clean> photos) {
+		if (!this.duplicates.enabled()) {
+			return "";
+		}
+		try {
+			MessageDigest digest = MessageDigest.getInstance("SHA-256");
+			update(digest, target.qrCodeId().toString());
+			update(digest, clientAddress);
+			update(digest, versionId.toString());
+			checked.stream().sorted(Comparator.comparing(Checked::questionId)).forEach((answer) -> {
+				update(digest, answer.questionId());
+				update(digest, answer.type());
+				update(digest, this.json.writeValueAsString(answer.value()));
+				Clean photo = photos.get(answer.questionId());
+				if (photo != null) {
+					digest.update(photo.bytes());
+				}
+			});
+			return HexFormat.of().formatHex(digest.digest());
+		}
+		catch (NoSuchAlgorithmException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	private static void update(MessageDigest digest, String part) {
+		digest.update((part == null ? "" : part).getBytes(StandardCharsets.UTF_8));
+		digest.update((byte) 0);
 	}
 
 	// ----------------------------------------------------------------------------------------------- photos
