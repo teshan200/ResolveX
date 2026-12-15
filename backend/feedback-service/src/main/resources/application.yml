@@ -36,6 +36,15 @@ resolvex:
   qr:
     # The web address a QR code opens: <base>/f/<public code>. It is the customer web app.
     customer-web-base-url: ${CUSTOMER_WEB_BASE_URL:http://localhost:5175}
+  storage:
+    # Customers' photos are kept in a private AWS S3 bucket. Leave the bucket empty to run without photo storage.
+    # The access key and secret are secrets: put them only in .env or the environment, never in Git.
+    bucket: ${S3_BUCKET:}
+    region: ${AWS_REGION:}
+    access-key-id: ${AWS_ACCESS_KEY_ID:}
+    secret-access-key: ${AWS_SECRET_ACCESS_KEY:}
+    # Only for another S3-compatible store; normally empty.
+    endpoint: ${S3_ENDPOINT:}
   cors:
     allowed-origins: http://localhost:5173,http://localhost:5174
 
