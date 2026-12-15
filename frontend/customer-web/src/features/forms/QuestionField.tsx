@@ -113,7 +113,7 @@ export function QuestionField({ question, value, error, onChange }: QuestionFiel
             file={value instanceof File ? value : null}
             onChange={onChange}
             accept={PHOTO_TYPES.join(',')}
-            hint="JPG, PNG or PDF · up to 10 MB"
+            hint="JPG or PNG · up to 10 MB"
             validate={validatePhoto}
           />
         )}

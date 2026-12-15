@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { AlertCircleIcon, CheckCircleIcon, FileTextIcon, ImageIcon, UploadIcon, XIcon } from '../icons'
+import { AlertCircleIcon, CheckCircleIcon, ImageIcon, UploadIcon, XIcon } from '../icons'
 
 interface FileUploadProps {
   file: File | null
@@ -72,16 +72,12 @@ export function FileUpload({ file, onChange, accept, hint, validate }: FileUploa
       ) : file ? (
         <div className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3">
           <span className="flex size-11 shrink-0 items-center justify-center rounded-md bg-muted text-content-secondary">
-            {file.type === 'application/pdf' ? (
-              <FileTextIcon className="size-5" />
-            ) : (
-              <ImageIcon className="size-5" />
-            )}
+            <ImageIcon className="size-5" />
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <p className="truncate text-sm/5 font-medium text-content">{file.name}</p>
             <p className="text-xs/4 text-content-tertiary">
-              {formatSize(file.size)} · Uploaded · scanned clean
+              {formatSize(file.size)} · Location data is removed when sent
             </p>
           </div>
           <CheckCircleIcon className="size-[18px] shrink-0 text-success-solid" />

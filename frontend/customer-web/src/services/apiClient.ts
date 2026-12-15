@@ -14,11 +14,22 @@ export const USE_MOCK_API = import.meta.env.VITE_FEEDBACK_MOCK === 'true'
 /** An error from the API. `status` is the HTTP status, or 0 when the server could not be reached. */
 export class ApiError extends Error {
   readonly status: number
+  /** What to fix, by question id (a photo's is "file:<question id>"), or "form" / "captcha" for the whole form. */
+  readonly errors: Record<string, string>
+  /** Seconds to wait before trying again, from a 429 answer; null when the server did not say. */
+  readonly retryAfterSeconds: number | null
 
-  constructor(status: number, message: string) {
+  constructor(
+    status: number,
+    message: string,
+    errors: Record<string, string> = {},
+    retryAfterSeconds: number | null = null,
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.errors = errors
+    this.retryAfterSeconds = retryAfterSeconds
   }
 }
 
@@ -37,8 +48,18 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
 
   if (!response.ok) {
     // The backend answers errors as JSON with a message; fall back to a generic one.
-    const body = (await response.json().catch(() => null)) as { message?: string } | null
-    throw new ApiError(response.status, body?.message ?? 'Something went wrong. Please try again.')
+    const body = (await response.json().catch(() => null)) as {
+      message?: string
+      errors?: Record<string, string>
+    } | null
+    // Only readable from another address when the server lists the header as exposed (it does).
+    const wait = Number(response.headers.get('Retry-After'))
+    throw new ApiError(
+      response.status,
+      body?.message ?? 'Something went wrong. Please try again.',
+      body?.errors ?? {},
+      Number.isFinite(wait) && wait > 0 ? wait : null,
+    )
   }
 
   return (await response.json()) as T

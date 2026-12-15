@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { LockIcon, SendIcon } from '../../components/icons'
 import { AlertBanner, Button } from '../../components/ui'
+import { ApiError } from '../../services/apiClient'
 import { initialAnswers, validateAnswer, validateAnswers } from './answers'
 import type { AnswerErrors, AnswerValue, Answers } from './answers'
 import { QuestionField } from './QuestionField'
@@ -45,6 +46,33 @@ export function DynamicForm({ questions, onSubmit }: DynamicFormProps) {
     }
   }
 
+  // The server checks everything again (photos, the bot check, how fast the form was sent). Mistakes it names by
+  // question are shown at that question; anything else is shown above the form.
+  const showServerError = (error: unknown) => {
+    if (!(error instanceof ApiError) || Object.keys(error.errors).length === 0) {
+      setServerError(error instanceof Error ? error.message : 'Something went wrong. Please try again.')
+      return
+    }
+
+    const ids = new Set(questions.map((question) => question.id))
+    const perQuestion: AnswerErrors = {}
+    let general: string | null = null
+    for (const [key, message] of Object.entries(error.errors)) {
+      const id = key.startsWith('file:') ? key.slice('file:'.length) : key
+      if (ids.has(id)) perQuestion[id] = message
+      else general ??= message
+    }
+
+    setErrors(perQuestion)
+    setServerError(general ?? (Object.keys(perQuestion).length > 0 ? null : error.message))
+    const first = questions.find((question) => perQuestion[question.id])
+    if (first) {
+      document
+        .getElementById(`question-${first.id}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
     setSubmitted(true)
@@ -73,7 +101,7 @@ export function DynamicForm({ questions, onSubmit }: DynamicFormProps) {
         captchaToken: captchaToken ?? undefined,
       })
     } catch (error) {
-      setServerError(error instanceof Error ? error.message : 'Something went wrong. Please try again.')
+      showServerError(error)
       setSubmitting(false)
       // The token is used up whether or not the send worked; ask for a new one for the next try.
       setCaptchaResets((value) => value + 1)

@@ -87,7 +87,7 @@ export function QrEntryPage() {
     } catch (err) {
       // Too many submissions from this device: that has its own screen. Anything else shows above the form.
       if (err instanceof ApiError && err.status === 429) {
-        navigate('/rate-limited', { replace: true })
+        navigate('/rate-limited', { replace: true, state: { waitSeconds: err.retryAfterSeconds } })
         return
       }
       if (err instanceof ApiError && err.status === 409) {
