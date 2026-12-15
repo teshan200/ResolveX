@@ -240,6 +240,42 @@ A readable id such as `QR-COL-0001` is made from the first three letters of the 
 
 **Data isolation.** Tables `qr_codes` and `qr_scans` (migration `V2__create_qr_codes.sql`) have `tenant_id` on every row and every query filters by it; the tenant comes only from the verified caller. The database itself also refuses a QR code that points at another company's form (the foreign key to `forms` includes `tenant_id`). The branch belongs to org-service, so `branch_id` is a plain value with no foreign key and no cross-schema query; `branch_name` is a copy taken when the code is generated.
 
+### Customer submissions (feedback-service)
+
+A customer who scanned a QR code sends the filled form without signing in. The long random code in the link is the permission; the company and branch always come from that code, never from the request.
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /public/v1/qr/{code}/submissions` | **No sign-in.** `multipart/form-data` with the header `Idempotency-Key` (8 to 100 letters, digits or `- _ . :`, a new random one per form) and these parts: `payload` (JSON, below) and one `file:<questionId>` part per photo. 201 `{ "trackingId": "RX-XXXXXXXX" }`. |
+
+`payload` is `{ versionId, answers: [{ questionId, type, value }], website, fillMillis, captchaToken }`. `versionId` must be the live version of the form (a retired one gives 409 "This form was updated"). Values: a number 1 to 5 for a rating, text (up to 1000 characters) for text, choice and dropdown, a list of option texts for tiles, `{ name, contact }` for contact details. Optional questions may be left out. A photo question needs its `file:<questionId>` part (its answer entry is optional and its value ignored).
+
+**Tracking ID.** `RX-` and 8 characters from a set without look-alikes (no 0, O, 1, I). It is random (about 40 bits), unique in the database, and shown to the customer after submitting.
+
+**Retries.** The same `Idempotency-Key` on the same QR code returns the tracking ID of the submission already made, so a double tap or a bad connection never saves twice. Errors are `{ status, message, errors }`, with `errors` keyed by question id (or `answers`, `versionId`, `idempotencyKey`, `form`, `captcha`, `file:<questionId>`).
+
+**Photos** (private S3 bucket; settings `S3_BUCKET`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` in `.env`, an IAM user that may only put and get objects, never the root account). Each photo is checked and cleaned before anything is stored:
+- the type comes from the file's own first bytes, never from its name or the type the browser claims; only JPEG and PNG are accepted (no PDF, GIF or WebP);
+- up to 10 MB a file and 25 MB a request (413 above that), and a size in pixels the server can handle;
+- GPS location, camera data, comments, thumbnails and anything after the end of the picture are removed without re-compressing it. Only the rotation of a JPEG is kept, so portrait photos stay upright;
+- a truncated or corrupted file is refused;
+- stored as `tenants/<tenantId>/submissions/<submissionId>/<fileId>.<jpg|png>`; the customer's file name is never kept. If the submission cannot be saved, the stored photos are removed again. Without `S3_BUCKET`, a photo upload answers 503.
+
+**Protection against bots and floods** (all in `application.yml`, off or tuned by setting):
+
+| Check | Default | What the customer sees |
+|---|---|---|
+| Rate limit per address (`resolvex.rate-limit`, applies to everything under `/public/v1`) | 20 submissions per 10 minutes, 120 form openings per minute | 429 with a `Retry-After` header and "Too many requests. Please try again in N minutes." |
+| Rate limit per QR code, from anyone | 100 submissions per 10 minutes | the same 429 |
+| Hidden field (`website`) filled in | always | looks like a success (a made-up tracking ID), nothing is saved |
+| Sent too fast (`resolvex.spam.min-fill-time`, from `fillMillis`) | 2 seconds | 400 `errors.form` |
+| Same answers again from the same address to the same QR code (`resolvex.spam.duplicate-window`) | 10 minutes | the first tracking ID, no second row |
+| Cloudflare Turnstile (`captchaToken`, secret `TURNSTILE_SECRET_KEY`) | on when a secret is set | 400 `errors.captcha`; 503 when Cloudflare cannot be reached |
+
+Notes: the limits and the duplicate memory are kept in the memory of one running service, so with several instances each counts separately (move them to the gateway or a shared store then). The customer's address is the one the web server reports; behind a gateway set `server.forward-headers-strategy=native` so it is not the gateway's address. The Turnstile token works once, so it is checked only after the answers and photos have passed, and the customer app must ask for a new token after any error. Without `TURNSTILE_SECRET_KEY` no CAPTCHA is checked (development only, a warning is logged). No cookies are used and nothing is judged by AI.
+
+**Data.** Tables `submissions`, `submission_answers` and `submission_files` (migration `V3__create_submissions.sql`) have `tenant_id` on every row, and the database refuses a row that mixes companies (composite foreign keys). An answer is stored as JSON; a photo answer holds `{ "fileId": ... }` pointing at its row in `submission_files`. `branch_id` is a plain value, as for QR codes.
+
 ## sla-service (SLA policies)
 
 Owns the `sla` schema (user `sla_svc`, port 8085) and serves the Tenant admin tab SLA policies. Who may call and how it knows the tenant work exactly as in org-service (token check, then tenant-service `GET /api/v1/me`); only a Tenant Admin is allowed. It holds the policies only: timers, breach detection and escalation are not built yet.
