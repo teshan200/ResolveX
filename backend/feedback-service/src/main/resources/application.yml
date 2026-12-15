@@ -42,6 +42,20 @@ resolvex:
   qr:
     # The web address a QR code opens: <base>/f/<public code>. It is the customer web app.
     customer-web-base-url: ${CUSTOMER_WEB_BASE_URL:http://localhost:5175}
+  rate-limit:
+    # Limits on the pages customers use without signing in. Counted over a sliding window, per client address and
+    # per QR code. One address can be many customers (a venue's guest Wi-Fi), so the per-address limits are generous
+    # and the per-QR-code one is the real cap. A refused request gets 429 with a Retry-After header.
+    enabled: true
+    submit-per-ip:
+      max: 20
+      window: 10m
+    submit-per-qr:
+      max: 100
+      window: 10m
+    open-per-ip:
+      max: 120
+      window: 1m
   storage:
     # Customers' photos are kept in a private AWS S3 bucket. Leave the bucket empty to run without photo storage.
     # The access key and secret are secrets: put them only in .env or the environment, never in Git.
