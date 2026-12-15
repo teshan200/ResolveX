@@ -3,6 +3,14 @@ package com.resolvex.feedback.submission;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -17,11 +25,13 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
@@ -32,8 +42,10 @@ import com.resolvex.feedback.form.FeedbackFormRepository;
 import com.resolvex.feedback.form.FormQuestion;
 import com.resolvex.feedback.form.FormVersion;
 import com.resolvex.feedback.form.FormVersionRepository;
+import com.resolvex.feedback.common.ApiException;
 import com.resolvex.feedback.qr.QrCode;
 import com.resolvex.feedback.qr.QrCodeRepository;
+import com.resolvex.feedback.storage.FileStorage;
 
 /**
  * Submitting a form through the whole request path (real security setup, real database). A customer is not signed in,
@@ -56,6 +68,7 @@ class SubmissionApiTests {
 			new FormQuestion("q3", "tiles", "Which area was the problem?", false, List.of("Food", "Service", "Cleanliness")),
 			new FormQuestion("q4", "text", "Tell us more", false, List.of()),
 			new FormQuestion("q5", "contact", "How can we reach you?", false, List.of()),
+			new FormQuestion("q6", "photo", "Add a photo", false, List.of()),
 			new FormQuestion("s1", "section", "About you", false, List.of()));
 
 	@Autowired
@@ -73,20 +86,35 @@ class SubmissionApiTests {
 	@Autowired
 	private JdbcTemplate jdbc;
 
+	@MockitoBean
+	private FileStorage storage;
+
 	private QrCode qr;
 
 	private FormVersion live;
 
 	@BeforeEach
 	void aLiveFormWithAQrCode() {
+		Fixture fixture = fixture(QUESTIONS);
+		this.qr = fixture.qr();
+		this.live = fixture.version();
+	}
+
+	private record Fixture(QrCode qr, FormVersion version) {
+	}
+
+	/** A live form with these questions and a QR code for it. */
+	private Fixture fixture(List<FormQuestion> questions) {
 		FeedbackForm form = this.forms.saveAndFlush(new FeedbackForm(UUID.randomUUID(), TENANT, Instant.now()));
-		this.live = this.versions
-			.saveAndFlush(FormVersion.draft(form.getId(), TENANT, 1, "Guest feedback", QUESTIONS, Instant.now()));
-		this.live.publish(Instant.now());
-		this.versions.saveAndFlush(this.live);
-		this.qr = this.codes.saveAndFlush(new QrCode(UUID.randomUUID(), TENANT, "QR-COL-0001", "Front door", form.getId(),
-				BRANCH, "Colombo", "code-" + UUID.randomUUID().toString().replace("-", ""), "sub", "Ayesha",
+		FormVersion version = this.versions
+			.saveAndFlush(FormVersion.draft(form.getId(), TENANT, 1, "Guest feedback", questions, Instant.now()));
+		version.publish(Instant.now());
+		this.versions.saveAndFlush(version);
+		String displayId = "QR-" + UUID.randomUUID().toString().substring(0, 8);
+		QrCode code = this.codes.saveAndFlush(new QrCode(UUID.randomUUID(), TENANT, displayId, "Door " + displayId,
+				form.getId(), BRANCH, "Colombo", "code-" + UUID.randomUUID().toString().replace("-", ""), "sub", "Ayesha",
 				"Branch Manager", Instant.now()));
+		return new Fixture(code, version);
 	}
 
 	// ---- helpers ----
@@ -320,12 +348,164 @@ class SubmissionApiTests {
 		assertEquals(0, count("submissions"));
 	}
 
+	// ---- photos ----
+
+	private static final String PHOTO_ANSWER = "{\"questionId\":\"q6\",\"type\":\"photo\",\"value\":\"plate.jpg\"}";
+
+	private static final String RATING_AND_CHOICE = "{\"questionId\":\"q1\",\"type\":\"rating\",\"value\":2},"
+			+ "{\"questionId\":\"q2\",\"type\":\"choice\",\"value\":\"Dine in\"}";
+
+	private static MockMultipartFile photo(String partName, byte[] bytes) {
+		return new MockMultipartFile(partName, "plate.jpg", "image/jpeg", bytes);
+	}
+
 	@Test
-	void photosAreNotAcceptedYet() throws Exception {
-		submit(this.qr.getPublicCode(), KEY, payload(this.live.getId(), GOOD_ANSWERS),
-				new MockMultipartFile("file:q4", "plate.jpg", "image/jpeg", new byte[] { 1, 2, 3 }))
+	void aPhotoIsCleanedStoredAndLinkedToItsAnswer() throws Exception {
+		byte[] original = TestImages.jpegWithCameraData(TestImages.jpeg(64, 48), 6, true);
+		submit(this.qr.getPublicCode(), KEY, payload(this.live.getId(), "[" + RATING_AND_CHOICE + "," + PHOTO_ANSWER + "]"),
+				photo("file:q6", original))
+			.andExpect(status().isCreated());
+
+		ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+		ArgumentCaptor<byte[]> bytes = ArgumentCaptor.forClass(byte[].class);
+		verify(this.storage, times(1)).put(key.capture(), bytes.capture(), eq("image/jpeg"));
+		assertTrue(key.getValue().startsWith("tenants/" + TENANT + "/submissions/"), key.getValue());
+		assertTrue(key.getValue().endsWith(".jpg"), key.getValue());
+		assertTrue(!key.getValue().contains("plate"), "the customer's file name is never used");
+		assertTrue(!TestImages.contains(bytes.getValue(), TestImages.GPS_SECRET), "location data must be removed");
+
+		assertEquals(1, count("submission_files"));
+		assertEquals(key.getValue(), this.jdbc.queryForObject("SELECT storage_key FROM submission_files WHERE tenant_id = ?",
+				String.class, TENANT));
+		assertEquals("image/jpeg", this.jdbc.queryForObject("SELECT content_type FROM submission_files WHERE tenant_id = ?",
+				String.class, TENANT));
+		assertEquals((long) bytes.getValue().length, this.jdbc.queryForObject(
+				"SELECT size_bytes FROM submission_files WHERE tenant_id = ?", Long.class, TENANT));
+		// The answer to the photo question points at the file.
+		assertEquals(this.jdbc.queryForObject("SELECT id::text FROM submission_files WHERE tenant_id = ?", String.class, TENANT),
+				this.jdbc.queryForObject(
+						"SELECT value ->> 'fileId' FROM submission_answers WHERE tenant_id = ? AND question_id = 'q6'",
+						String.class, TENANT));
+		assertEquals(3, count("submission_answers"));
+	}
+
+	@Test
+	void aPhotoWithoutAnAnswerEntryStillAnswersItsQuestion() throws Exception {
+		submit(this.qr.getPublicCode(), KEY, payload(this.live.getId(), "[" + RATING_AND_CHOICE + "]"),
+				photo("file:q6", TestImages.png(20, 20)))
+			.andExpect(status().isCreated());
+		assertEquals(1, count("submission_files"));
+		assertEquals("image/png", this.jdbc.queryForObject("SELECT content_type FROM submission_files WHERE tenant_id = ?",
+				String.class, TENANT));
+	}
+
+	@Test
+	void aFileThatIsNotAPictureIsRefusedWhateverItIsCalled() throws Exception {
+		submit(this.qr.getPublicCode(), KEY, payload(this.live.getId(), "[" + RATING_AND_CHOICE + "," + PHOTO_ANSWER + "]"),
+				photo("file:q6", "<?php system($_GET['c']); ?>".getBytes(StandardCharsets.UTF_8)))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.errors['file:q4']").value("Photo uploads are not available yet"));
+			.andExpect(jsonPath("$.errors['file:q6']").value("Upload a JPG or PNG photo"));
+		verify(this.storage, never()).put(any(), any(), any());
+		assertEquals(0, count("submissions"));
+	}
+
+	@Test
+	void aPhotoAnswerWithoutItsFileIsRefused() throws Exception {
+		submitAnswers("[" + RATING_AND_CHOICE + "," + PHOTO_ANSWER + "]").andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors.q6").value("Please add a photo"));
+		assertEquals(0, count("submissions"));
+	}
+
+	@Test
+	void aRequiredPhotoMustBeUploaded() throws Exception {
+		Fixture needsPhoto = fixture(List.of(new FormQuestion("a", "rating", "Rate us", true, List.of()),
+				new FormQuestion("b", "photo", "Show us the problem", true, List.of())));
+		String payload = payload(needsPhoto.version().getId(), "[{\"questionId\":\"a\",\"type\":\"rating\",\"value\":3}]");
+
+		submit(needsPhoto.qr().getPublicCode(), KEY, payload).andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors.b").value("Please add a photo"));
+		submit(needsPhoto.qr().getPublicCode(), KEY, payload, photo("file:b", TestImages.jpeg(10, 10)))
+			.andExpect(status().isCreated());
+	}
+
+	@Test
+	void aPhotoForAQuestionThatTakesNoPhotoIsRefused() throws Exception {
+		submit(this.qr.getPublicCode(), KEY, payload(this.live.getId(), GOOD_ANSWERS),
+				photo("file:q4", TestImages.jpeg(10, 10)), photo("file:nope", TestImages.jpeg(10, 10)))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors['file:q4']").value("This question does not take a photo"))
+			.andExpect(jsonPath("$.errors['file:nope']").exists());
+		verify(this.storage, never()).put(any(), any(), any());
+	}
+
+	@Test
+	void onlyOnePhotoPerQuestionAndOnlyPartsNamedForAQuestion() throws Exception {
+		submit(this.qr.getPublicCode(), KEY, payload(this.live.getId(), GOOD_ANSWERS),
+				photo("file:q6", TestImages.jpeg(10, 10)), photo("file:q6", TestImages.jpeg(12, 12)))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors['file:q6']").value("Upload only one photo for each question"));
+		submit(this.qr.getPublicCode(), KEY, payload(this.live.getId(), GOOD_ANSWERS),
+				photo("avatar", TestImages.jpeg(10, 10)))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors.avatar").value("Unexpected upload"));
+		verify(this.storage, never()).put(any(), any(), any());
+	}
+
+	@Test
+	void nothingIsStoredUntilEveryPhotoAndAnswerPassed() throws Exception {
+		Fixture two = fixture(List.of(new FormQuestion("a", "photo", "Before", false, List.of()),
+				new FormQuestion("b", "photo", "After", false, List.of())));
+		submit(two.qr().getPublicCode(), KEY, payload(two.version().getId(), "[]"),
+				photo("file:a", TestImages.jpeg(10, 10)), photo("file:b", new byte[] { 1, 2, 3, 4, 5 }))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors['file:b']").value("Upload a JPG or PNG photo"));
+		verify(this.storage, never()).put(any(), any(), any());
+	}
+
+	@Test
+	void ifStoringAPhotoFailsThePhotosAlreadyStoredAreRemoved() throws Exception {
+		Fixture two = fixture(List.of(new FormQuestion("a", "photo", "Before", false, List.of()),
+				new FormQuestion("b", "photo", "After", false, List.of())));
+		doNothing().doThrow(ApiException.serviceUnavailable("We could not save your photo right now. Please try again."))
+			.when(this.storage)
+			.put(any(), any(), any());
+
+		submit(two.qr().getPublicCode(), KEY, payload(two.version().getId(), "[]"),
+				photo("file:a", TestImages.jpeg(10, 10)), photo("file:b", TestImages.jpeg(12, 12)))
+			.andExpect(status().isServiceUnavailable());
+
+		ArgumentCaptor<String> stored = ArgumentCaptor.forClass(String.class);
+		verify(this.storage, times(2)).put(stored.capture(), any(), any());
+		verify(this.storage).delete(stored.getAllValues().get(0));
+		assertEquals(0, count("submissions"));
+		assertEquals(0, count("submission_files"));
+	}
+
+	@Test
+	void aRetryDoesNotStoreThePhotosAgain() throws Exception {
+		String payload = payload(this.live.getId(), "[" + RATING_AND_CHOICE + "," + PHOTO_ANSWER + "]");
+		String first = submit(this.qr.getPublicCode(), KEY, payload, photo("file:q6", TestImages.jpeg(10, 10)))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		String retry = submit(this.qr.getPublicCode(), KEY, payload, photo("file:q6", TestImages.jpeg(10, 10)))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+
+		assertEquals(first, retry);
+		verify(this.storage, times(1)).put(any(), any(), any());
+		assertEquals(1, count("submission_files"));
+	}
+
+	@Test
+	void anUnavailableStorageGivesAClearErrorAndSavesNothing() throws Exception {
+		doThrow(ApiException.serviceUnavailable("Photo uploads are not set up on this server")).when(this.storage)
+			.put(any(), any(), any());
+		submit(this.qr.getPublicCode(), KEY, payload(this.live.getId(), "[" + RATING_AND_CHOICE + "," + PHOTO_ANSWER + "]"),
+				photo("file:q6", TestImages.jpeg(10, 10)))
+			.andExpect(status().isServiceUnavailable())
+			.andExpect(jsonPath("$.message").value("Photo uploads are not set up on this server"));
 		assertEquals(0, count("submissions"));
 	}
 

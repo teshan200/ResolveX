@@ -46,8 +46,13 @@ final class AnswerRules {
 	private AnswerRules() {
 	}
 
-	/** Returns the answers ready to store, or throws a 400 whose {@code errors} say what to fix. */
-	static List<Checked> check(List<FormQuestion> questions, List<Answer> answers) {
+	/**
+	 * Returns the answers ready to store, or throws a 400 whose {@code errors} say what to fix.
+	 *
+	 * @param photoParts the ids of the questions that came with an uploaded photo. A photo question counts as answered
+	 * when its photo was uploaded; the answer entry the browser sends alongside (the file name) is not used.
+	 */
+	static List<Checked> check(List<FormQuestion> questions, List<Answer> answers, Set<String> photoParts) {
 		Map<String, String> errors = new LinkedHashMap<>();
 		Map<String, FormQuestion> byId = new HashMap<>();
 		for (FormQuestion question : questions) {
@@ -75,12 +80,24 @@ final class AnswerRules {
 				errors.put(question.id(), "The answer does not match the question type");
 				continue;
 			}
-			Outcome outcome = check(question, type, answer.value());
+			Outcome outcome = check(question, type, answer.value(), photoParts.contains(question.id()));
 			if (outcome.error() != null) {
 				errors.put(question.id(), outcome.error());
 			}
 			else if (!outcome.blank()) {
 				checked.add(new Checked(question.id(), type.wire(), outcome.value()));
+			}
+		}
+
+		// A photo that came without an answer entry still answers its question; one for a question that takes no photo
+		// is refused.
+		for (String questionId : photoParts) {
+			FormQuestion question = byId.get(questionId);
+			if (question == null || !QuestionType.PHOTO.wire().equals(question.type())) {
+				errors.put("file:" + shorten(questionId), "This question does not take a photo");
+			}
+			else if (seen.add(questionId)) {
+				checked.add(new Checked(questionId, QuestionType.PHOTO.wire(), null));
 			}
 		}
 
@@ -117,14 +134,15 @@ final class AnswerRules {
 
 	}
 
-	private static Outcome check(FormQuestion question, QuestionType type, Object value) {
+	private static Outcome check(FormQuestion question, QuestionType type, Object value, boolean hasPhoto) {
 		return switch (type) {
 			case RATING -> rating(value);
 			case TEXT -> text(value);
 			case CHOICE, DROPDOWN -> choice(question, value);
 			case TILES -> tiles(question, value);
 			case CONTACT -> contact(question, value);
-			case PHOTO -> Outcome.error("Photo uploads are not available yet");
+			// The photo itself is checked on its own. Here it only has to have been uploaded.
+			case PHOTO -> hasPhoto ? Outcome.of(null) : Outcome.error(requiredMessage("photo"));
 			case SECTION -> Outcome.error("This is a section break, not a question");
 		};
 	}
