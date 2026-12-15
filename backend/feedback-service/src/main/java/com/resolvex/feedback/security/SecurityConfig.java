@@ -69,6 +69,8 @@ public class SecurityConfig {
 		cors.setAllowedMethods(List.of(HttpMethod.GET.name(), HttpMethod.POST.name(), HttpMethod.PUT.name(),
 				HttpMethod.PATCH.name(), HttpMethod.DELETE.name(), HttpMethod.OPTIONS.name()));
 		cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
+		// Without this the customer app (another origin) cannot read how long to wait after a 429.
+		cors.setExposedHeaders(List.of("Retry-After"));
 		cors.setMaxAge(3600L);
 		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
 		source.registerCorsConfiguration("/**", cors);

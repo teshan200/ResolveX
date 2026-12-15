@@ -59,6 +59,19 @@ class RateLimitApiTests {
 	}
 
 	@Test
+	void theCustomerAppCanReadHowLongToWait() throws Exception {
+		for (int i = 0; i < 3; i++) {
+			this.mvc.perform(get("/public/v1/qr/any-code").header("Origin", "http://localhost:5173").with((request) -> {
+				request.setRemoteAddr("10.5.0.1");
+				return request;
+			}))
+				.andExpect(i < 2 ? status().isNotFound() : status().isTooManyRequests())
+				.andExpect(i < 2 ? header().doesNotExist("X-None")
+						: header().string("Access-Control-Expose-Headers", containsString("Retry-After")));
+		}
+	}
+
+	@Test
 	void submittingIsLimitedPerAddress() throws Exception {
 		submit("code-a", "10.2.0.1").andExpect(status().is4xxClientError());
 		submit("code-b", "10.2.0.1").andExpect(status().is4xxClientError());
