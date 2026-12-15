@@ -64,10 +64,10 @@ export function TurnstileWidget({ siteKey, onToken, resetKey }: TurnstileWidgetP
   }, [resetKey])
 
   return (
-    <div>
+    <div className="flex flex-col items-center gap-2">
       <div ref={container} />
       {failed && (
-        <p role="alert" className="text-sm/5 text-content-secondary">
+        <p role="alert" className="text-center text-sm/5 text-content-secondary">
           The security check could not load.{' '}
           <button
             type="button"
