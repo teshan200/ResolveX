@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.resolvex.feedback.captcha.CaptchaVerifier;
 import com.resolvex.feedback.common.ApiException;
 import com.resolvex.feedback.qr.QrService;
 import com.resolvex.feedback.qr.QrService.SubmitTarget;
@@ -83,9 +84,12 @@ public class SubmissionService {
 
 	private final DuplicateGuard duplicates;
 
+	private final CaptchaVerifier captcha;
+
 	public SubmissionService(QrService qrCodes, SubmissionRepository submissions, SubmissionAnswerRepository answers,
 			SubmissionFileRepository files, FileStorage storage, PlatformTransactionManager transactionManager,
-			JsonMapper json, Clock clock, SpamProperties spam, DuplicateGuard duplicates) {
+			JsonMapper json, Clock clock, SpamProperties spam, DuplicateGuard duplicates, CaptchaVerifier captcha) {
+		this.captcha = captcha;
 		this.spam = spam;
 		this.duplicates = duplicates;
 		this.qrCodes = qrCodes;
@@ -141,6 +145,13 @@ public class SubmissionService {
 		Optional<String> sameAnswers = this.duplicates.find(fingerprint);
 		if (sameAnswers.isPresent()) {
 			return new Receipt(sameAnswers.get());
+		}
+
+		// Last of the checks, and only once everything the customer can fix has passed: a token works only once, so
+		// a mistake in an answer must not use it up. Cloudflare is asked once per submission.
+		if (!this.captcha.verify(payload.captchaToken(), clientAddress)) {
+			throw ApiException.badRequest("Please confirm you are not a robot",
+					Map.of("captcha", "Please confirm you are not a robot and try again."));
 		}
 
 		UUID submissionId = UUID.randomUUID();

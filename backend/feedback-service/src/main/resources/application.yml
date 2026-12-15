@@ -62,6 +62,10 @@ resolvex:
     # the same QR code within the window get the first tracking code back instead of a second submission. 0s = off.
     min-fill-time: 2s
     duplicate-window: 10m
+  captcha:
+    # Cloudflare Turnstile. The secret key is a secret: only in .env or the environment, never in Git. The customer
+    # app has the public site key. With no secret key set, submissions are accepted without a CAPTCHA (development).
+    secret-key: ${TURNSTILE_SECRET_KEY:}
   storage:
     # Customers' photos are kept in a private AWS S3 bucket. Leave the bucket empty to run without photo storage.
     # The access key and secret are secrets: put them only in .env or the environment, never in Git.

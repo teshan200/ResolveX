@@ -15,8 +15,10 @@ public final class SubmissionRequests {
 	 * fills in every field does. Anything in it means a bot.
 	 * @param fillMillis how long the form was open before it was sent, measured by the customer's browser. People take
 	 * a few seconds at least; a script sends at once.
+	 * @param captchaToken the one-time answer from the "I am not a robot" widget (Cloudflare Turnstile)
 	 */
-	public record Payload(String versionId, List<Answer> answers, String website, Long fillMillis) {
+	public record Payload(String versionId, List<Answer> answers, String website, Long fillMillis,
+			String captchaToken) {
 	}
 
 	/**
