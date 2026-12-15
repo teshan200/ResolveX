@@ -20,6 +20,16 @@ export interface FormQuestion {
   options: string[]
 }
 
+/**
+ * What the form adds to a submission so the server can tell a person from a script. Neither is shown to the guest.
+ * - website: a field hidden on the page; a person never fills it, a script that fills every field does.
+ * - fillMillis: how long the form was open before it was sent.
+ */
+export interface FormProtection {
+  website: string
+  fillMillis: number
+}
+
 export interface PublicQr {
   /** The public code from the scanned address, /f/<code>. */
   code: string

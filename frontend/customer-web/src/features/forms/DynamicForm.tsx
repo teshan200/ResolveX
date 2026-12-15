@@ -1,16 +1,16 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { LockIcon, SendIcon } from '../../components/icons'
 import { AlertBanner, Button } from '../../components/ui'
 import { initialAnswers, validateAnswer, validateAnswers } from './answers'
 import type { AnswerErrors, AnswerValue, Answers } from './answers'
 import { QuestionField } from './QuestionField'
-import type { FormQuestion } from './types'
+import type { FormProtection, FormQuestion } from './types'
 
 interface DynamicFormProps {
   questions: FormQuestion[]
   /** Called with the validated answers. Throw an Error to show its message above the form. */
-  onSubmit: (answers: Answers) => Promise<void>
+  onSubmit: (answers: Answers, protection: FormProtection) => Promise<void>
 }
 
 // Renders whatever questions a tenant published, in order, and checks them before sending.
@@ -20,6 +20,9 @@ export function DynamicForm({ questions, onSubmit }: DynamicFormProps) {
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [serverError, setServerError] = useState<string | null>(null)
+  // When the form appeared, and the hidden trap field. See FormProtection.
+  const [openedAt] = useState(() => performance.now())
+  const trap = useRef<HTMLInputElement>(null)
 
   const errorCount = Object.keys(errors).length
 
@@ -54,7 +57,10 @@ export function DynamicForm({ questions, onSubmit }: DynamicFormProps) {
 
     setSubmitting(true)
     try {
-      await onSubmit(answers)
+      await onSubmit(answers, {
+        website: trap.current?.value ?? '',
+        fillMillis: Math.round(performance.now() - openedAt),
+      })
     } catch (error) {
       setServerError(error instanceof Error ? error.message : 'Something went wrong. Please try again.')
       setSubmitting(false)
@@ -81,6 +87,11 @@ export function DynamicForm({ questions, onSubmit }: DynamicFormProps) {
             onChange={(value) => change(question, value)}
           />
         ))}
+
+        {/* A trap for scripts: off screen and skipped by keyboard and screen readers, so a person never fills it. */}
+        <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+          <input ref={trap} type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
+        </div>
       </div>
 
       <div className="sticky bottom-0 mt-auto flex flex-col items-center gap-2 border-t border-line-subtle bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">

@@ -51,9 +51,9 @@ export function SubmissionSuccessPage() {
 
   const firstName = receipt.name?.split(' ')[0]
 
-  const copyCaseId = async () => {
+  const copyTrackingId = async () => {
     try {
-      await navigator.clipboard.writeText(receipt.caseId)
+      await navigator.clipboard.writeText(receipt.trackingId)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
@@ -79,13 +79,13 @@ export function SubmissionSuccessPage() {
 
       <div className="flex items-center gap-3 rounded-xl border border-line bg-surface p-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="text-xs/4 font-medium text-content-tertiary">Your case ID</p>
-          <p className="text-xl/7 font-semibold tracking-tight text-content">{receipt.caseId}</p>
+          <p className="text-xs/4 font-medium text-content-tertiary">Your tracking ID</p>
+          <p className="text-xl/7 font-semibold tracking-tight text-content">{receipt.trackingId}</p>
         </div>
         <button
           type="button"
-          aria-label={copied ? 'Case ID copied' : 'Copy case ID'}
-          onClick={copyCaseId}
+          aria-label={copied ? 'Tracking ID copied' : 'Copy tracking ID'}
+          onClick={copyTrackingId}
           className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-md bg-brand-subtle text-content-brand hover:bg-brand-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-line-focus"
         >
           {copied ? <CheckIcon className="size-[18px]" /> : <CopyIcon className="size-[18px]" />}
@@ -106,8 +106,8 @@ export function SubmissionSuccessPage() {
         />
         <Step
           icon={<MailIcon />}
-          title={receipt.email ? 'We’ll email you when it’s resolved' : 'Track progress with your case ID'}
-          detail={receipt.email ?? 'No email given — keep your case ID safe'}
+          title={receipt.email ? 'We’ll email you when it’s resolved' : 'Track progress with your tracking ID'}
+          detail={receipt.email ?? 'No email given — keep your tracking ID safe'}
         />
       </FormCard>
 
@@ -115,7 +115,7 @@ export function SubmissionSuccessPage() {
         <Button
           size="lg"
           className="w-full text-base"
-          onClick={() => navigate('/track', { state: { caseId: receipt.caseId } })}
+          onClick={() => navigate('/track', { state: { caseId: receipt.trackingId } })}
         >
           Track your case
           <ArrowRightIcon className="size-5" />
