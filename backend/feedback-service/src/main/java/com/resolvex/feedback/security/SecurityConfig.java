@@ -32,6 +32,8 @@ public class SecurityConfig {
 				.requestMatchers("/actuator/health/**", "/actuator/health", "/actuator/info").permitAll()
 				// Customers open a form from its QR link without signing in; they may only read it.
 				.requestMatchers(HttpMethod.GET, "/public/v1/**").permitAll()
+				// ...and submit their answers the same way (protection against abuse is added separately).
+				.requestMatchers(HttpMethod.POST, "/public/v1/qr/*/submissions").permitAll()
 				// QR codes: only a branch manager generates one; tenant administrators and branch managers read and
 				// enable or disable them (a branch manager only for their own branch, checked in QrService).
 				.requestMatchers(HttpMethod.POST, "/api/v1/qr-codes").hasRole("BRANCH_MANAGER")
@@ -66,7 +68,7 @@ public class SecurityConfig {
 		cors.setAllowedOrigins(allowedOrigins);
 		cors.setAllowedMethods(List.of(HttpMethod.GET.name(), HttpMethod.POST.name(), HttpMethod.PUT.name(),
 				HttpMethod.PATCH.name(), HttpMethod.DELETE.name(), HttpMethod.OPTIONS.name()));
-		cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+		cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
 		cors.setMaxAge(3600L);
 		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
 		source.registerCorsConfiguration("/**", cors);
