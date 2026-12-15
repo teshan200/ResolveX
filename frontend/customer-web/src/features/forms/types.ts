@@ -24,10 +24,12 @@ export interface FormQuestion {
  * What the form adds to a submission so the server can tell a person from a script. Neither is shown to the guest.
  * - website: a field hidden on the page; a person never fills it, a script that fills every field does.
  * - fillMillis: how long the form was open before it was sent.
+ * - captchaToken: the one-time answer of the "I am not a robot" check; absent when no check is set up.
  */
 export interface FormProtection {
   website: string
   fillMillis: number
+  captchaToken?: string
 }
 
 export interface PublicQr {

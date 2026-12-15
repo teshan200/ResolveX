@@ -106,6 +106,7 @@ export async function submitResponse(
           answers: submitted,
           website: protection.website,
           fillMillis: protection.fillMillis,
+          captchaToken: protection.captchaToken,
         }),
       ],
       { type: 'application/json' },

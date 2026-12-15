@@ -6,6 +6,8 @@ import { initialAnswers, validateAnswer, validateAnswers } from './answers'
 import type { AnswerErrors, AnswerValue, Answers } from './answers'
 import { QuestionField } from './QuestionField'
 import type { FormProtection, FormQuestion } from './types'
+import { TURNSTILE_SITE_KEY } from './turnstile'
+import { TurnstileWidget } from './TurnstileWidget'
 
 interface DynamicFormProps {
   questions: FormQuestion[]
@@ -23,6 +25,9 @@ export function DynamicForm({ questions, onSubmit }: DynamicFormProps) {
   // When the form appeared, and the hidden trap field. See FormProtection.
   const [openedAt] = useState(() => performance.now())
   const trap = useRef<HTMLInputElement>(null)
+  // The "I am not a robot" token. It works once, so a new one is asked for after every send attempt.
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const [captchaResets, setCaptchaResets] = useState(0)
 
   const errorCount = Object.keys(errors).length
 
@@ -55,15 +60,23 @@ export function DynamicForm({ questions, onSubmit }: DynamicFormProps) {
       return
     }
 
+    if (TURNSTILE_SITE_KEY && !captchaToken) {
+      setServerError('Please wait a moment for the security check to finish, then send again.')
+      return
+    }
+
     setSubmitting(true)
     try {
       await onSubmit(answers, {
         website: trap.current?.value ?? '',
         fillMillis: Math.round(performance.now() - openedAt),
+        captchaToken: captchaToken ?? undefined,
       })
     } catch (error) {
       setServerError(error instanceof Error ? error.message : 'Something went wrong. Please try again.')
       setSubmitting(false)
+      // The token is used up whether or not the send worked; ask for a new one for the next try.
+      setCaptchaResets((value) => value + 1)
     }
   }
 
@@ -87,6 +100,10 @@ export function DynamicForm({ questions, onSubmit }: DynamicFormProps) {
             onChange={(value) => change(question, value)}
           />
         ))}
+
+        {TURNSTILE_SITE_KEY && (
+          <TurnstileWidget siteKey={TURNSTILE_SITE_KEY} onToken={setCaptchaToken} resetKey={captchaResets} />
+        )}
 
         {/* A trap for scripts: off screen and skipped by keyboard and screen readers, so a person never fills it. */}
         <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
