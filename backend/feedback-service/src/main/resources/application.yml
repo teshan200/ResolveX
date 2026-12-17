@@ -10,6 +10,12 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/resolvex?currentSchema=feedback}
     username: ${DB_USER:feedback_svc}
     password: ${DB_PASSWORD:feedback_dev}
+  servlet:
+    multipart:
+      # A photo may be up to 10 MB (the customer app checks the same limit). The whole request is capped as well,
+      # so many photos cannot add up to something huge.
+      max-file-size: 10MB
+      max-request-size: 25MB
   jpa:
     open-in-view: false
     hibernate:
@@ -36,6 +42,39 @@ resolvex:
   qr:
     # The web address a QR code opens: <base>/f/<public code>. It is the customer web app.
     customer-web-base-url: ${CUSTOMER_WEB_BASE_URL:http://localhost:5175}
+  rate-limit:
+    # Limits on the pages customers use without signing in. Counted over a sliding window, per client address and
+    # per QR code. One address can be many customers (a venue's guest Wi-Fi), so the per-address limits are generous
+    # and the per-QR-code one is the real cap. A refused request gets 429 with a Retry-After header.
+    enabled: true
+    submit-per-ip:
+      max: 20
+      window: 10m
+    submit-per-qr:
+      max: 100
+      window: 10m
+    open-per-ip:
+      max: 120
+      window: 1m
+  spam:
+    # Simple checks that need no look at what was written. A form sent sooner than this after it was opened is
+    # refused (a person needs a few seconds; a script does not). The same answers sent again from the same address to
+    # the same QR code within the window get the first tracking code back instead of a second submission. 0s = off.
+    min-fill-time: 2s
+    duplicate-window: 10m
+  captcha:
+    # Cloudflare Turnstile. The secret key is a secret: only in .env or the environment, never in Git. The customer
+    # app has the public site key. With no secret key set, submissions are accepted without a CAPTCHA (development).
+    secret-key: ${TURNSTILE_SECRET_KEY:}
+  storage:
+    # Customers' photos are kept in a private AWS S3 bucket. Leave the bucket empty to run without photo storage.
+    # The access key and secret are secrets: put them only in .env or the environment, never in Git.
+    bucket: ${S3_BUCKET:}
+    region: ${AWS_REGION:}
+    access-key-id: ${AWS_ACCESS_KEY_ID:}
+    secret-access-key: ${AWS_SECRET_ACCESS_KEY:}
+    # Only for another S3-compatible store; normally empty.
+    endpoint: ${S3_ENDPOINT:}
   cors:
     allowed-origins: http://localhost:5173,http://localhost:5174
 

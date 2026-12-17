@@ -13,4 +13,5 @@ export const LOW_RATING_MAX = 3
 export const MAX_DESCRIPTION = 1000
 export const MIN_DESCRIPTION = 10
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024
-export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'application/pdf']
+// The server only accepts JPEG and PNG (it checks the file's content, not its name) and removes location data.
+export const PHOTO_TYPES = ['image/jpeg', 'image/png']

@@ -171,7 +171,7 @@ export function FeedbackForm({ qrId }: { qrId: string }) {
                 file={field.value}
                 onChange={field.onChange}
                 accept={PHOTO_TYPES.join(',')}
-                hint="JPG, PNG or PDF · up to 10 MB"
+                hint="JPG or PNG · up to 10 MB"
                 validate={validatePhoto}
               />
             )}

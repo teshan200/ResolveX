@@ -4,7 +4,7 @@ import { AlertBanner, Button } from '../components/ui'
 import type { Answers } from '../features/forms/answers'
 import { DynamicForm } from '../features/forms/DynamicForm'
 import { FormSkeleton } from '../features/forms/FormSkeleton'
-import type { PublicQr } from '../features/forms/types'
+import type { FormProtection, PublicQr } from '../features/forms/types'
 import { ApiError } from '../services/apiClient'
 import { getPublicQr } from '../services/qrService'
 import { newIdempotencyKey, submitResponse } from '../services/submissionService'
@@ -22,7 +22,7 @@ export function QrEntryPage() {
   const navigate = useNavigate()
   const [load, setLoad] = useState<LoadState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  // One key per visit to this form: a double tap or a retry reuses it, so only one case is created.
+  // One key per visit to this form: a double tap or a retry reuses it, so only one submission is saved.
   const [idempotencyKey] = useState(newIdempotencyKey)
 
   // The header names the branch the QR code belongs to. The API does not return the company yet.
@@ -80,14 +80,14 @@ export function QrEntryPage() {
 
   const { qr } = load
 
-  const handleSubmit = async (answers: Answers) => {
+  const handleSubmit = async (answers: Answers, protection: FormProtection) => {
     try {
-      const receipt = await submitResponse(qr, answers, idempotencyKey)
+      const receipt = await submitResponse(qr, answers, idempotencyKey, protection)
       navigate(`/feedback/${code}/success`, { state: receipt })
     } catch (err) {
       // Too many submissions from this device: that has its own screen. Anything else shows above the form.
       if (err instanceof ApiError && err.status === 429) {
-        navigate('/rate-limited', { replace: true })
+        navigate('/rate-limited', { replace: true, state: { waitSeconds: err.retryAfterSeconds } })
         return
       }
       if (err instanceof ApiError && err.status === 409) {

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { ClockIcon, SearchIcon, TimerIcon } from '../components/icons'
 import { Button } from '../components/ui'
 
-// Mock: the wait the server would report (in seconds). 04:52 matches the design.
-const MOCK_WAIT_SECONDS = 4 * 60 + 52
+// Used when the server did not say how long to wait. 04:52 matches the design.
+const DEFAULT_WAIT_SECONDS = 4 * 60 + 52
 
 function formatWait(total: number) {
   const minutes = String(Math.floor(total / 60)).padStart(2, '0')
@@ -14,7 +14,9 @@ function formatWait(total: number) {
 
 export function RateLimitedPage() {
   const navigate = useNavigate()
-  const [remaining, setRemaining] = useState(MOCK_WAIT_SECONDS)
+  // The wait the server asked for (Retry-After), passed in by the page that was refused.
+  const state = useLocation().state as { waitSeconds?: number | null } | null
+  const [remaining, setRemaining] = useState(state?.waitSeconds ?? DEFAULT_WAIT_SECONDS)
 
   useEffect(() => {
     if (remaining <= 0) return
@@ -35,8 +37,8 @@ export function RateLimitedPage() {
           Too many submissions
         </h1>
         <p className="max-w-80 text-sm/5 text-content-secondary">
-          For security, this QR code accepts a few submissions per device each hour. Please try
-          again in a few minutes.
+          For security, a form can only be opened or sent so many times in a short while. Please
+          try again in a few minutes.
         </p>
       </div>
 

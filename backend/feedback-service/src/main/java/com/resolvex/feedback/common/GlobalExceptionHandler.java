@@ -12,6 +12,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /**
  * Turns every failure into an {@link ApiError}. Messages are written for the client; the real
@@ -33,6 +34,13 @@ public class GlobalExceptionHandler {
 	@ExceptionHandler(ApiException.class)
 	public ResponseEntity<ApiError> handleApi(ApiException ex) {
 		return ResponseEntity.status(ex.status()).body(new ApiError(ex.status(), ex.getMessage(), ex.errors()));
+	}
+
+	/** A file or a whole upload bigger than the limits in application.yml (spring.servlet.multipart). */
+	@ExceptionHandler(MaxUploadSizeExceededException.class)
+	public ResponseEntity<ApiError> handleTooLarge(MaxUploadSizeExceededException ex) {
+		return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE)
+			.body(ApiError.of(413, "The photo is too large. Use a file up to 10 MB."));
 	}
 
 	@ExceptionHandler(HttpMessageNotReadableException.class)

@@ -17,5 +17,8 @@ async function mockGetPublicQr(code: string): Promise<PublicQr> {
 // GET /public/v1/qr/{code}. 404 means unknown, disabled, or tied to an unpublished form; 429 means rate limited.
 export async function getPublicQr(code: string): Promise<PublicQr> {
   if (USE_MOCK_API) return mockGetPublicQr(code)
-  return getJson<PublicQr>(`/public/v1/qr/${encodeURIComponent(code)}`)
+  const qr = await getJson<PublicQr>(`/public/v1/qr/${encodeURIComponent(code)}`)
+  // The server's own "code" is the readable id on the printed QR (like QR-COL-0001). Submitting needs the public
+  // code from the scanned address, which is what was asked for.
+  return { ...qr, code }
 }

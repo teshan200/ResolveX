@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.resolvex.feedback.common.ApiException;
 import com.resolvex.feedback.form.FeedbackForm;
 import com.resolvex.feedback.form.FeedbackFormRepository;
+import com.resolvex.feedback.form.FormQuestion;
 import com.resolvex.feedback.form.FormStatus;
 import com.resolvex.feedback.form.FormVersion;
 import com.resolvex.feedback.form.FormVersionRepository;
@@ -299,6 +300,36 @@ public class QrService {
 	 */
 	@Transactional
 	public PublicQr resolve(String publicCode) {
+		Open open = open(publicCode);
+		QrCode code = open.code();
+		this.scans.save(new QrScan(UUID.randomUUID(), code.getId(), code.getTenantId(), this.clock.instant()));
+		return new PublicQr(code.getDisplayId(), code.getBranchName(), open.form().getId().toString(),
+				open.live().getId().toString(), open.live().getNumber(), open.live().getName(),
+				open.live().getQuestions());
+	}
+
+	/**
+	 * What a customer's submission needs to know about the code it was scanned from: the company and branch it
+	 * belongs to and the live version of its form (the questions the answers are checked against). The same 404 as
+	 * {@link #resolve} for a code that cannot be used. Opening for a submission is not counted as a scan.
+	 */
+	@Transactional(readOnly = true)
+	public SubmitTarget submitTarget(String publicCode) {
+		Open open = open(publicCode);
+		return new SubmitTarget(open.code().getId(), open.code().getTenantId(), open.code().getBranchId(),
+				open.live().getId(), open.live().getQuestions());
+	}
+
+	/** Where a submission goes: the QR code, its company and branch, and the live form version. */
+	public record SubmitTarget(UUID qrCodeId, UUID tenantId, UUID branchId, UUID liveVersionId,
+			List<FormQuestion> questions) {
+	}
+
+	private record Open(QrCode code, FeedbackForm form, FormVersion live) {
+	}
+
+	/** An enabled code whose form is active and has a live version, or the one 404 every other case gets. */
+	private Open open(String publicCode) {
 		QrCode code = (publicCode == null || publicCode.isBlank()) ? null
 				: this.codes.findByPublicCode(publicCode.strip()).orElse(null);
 		if (code == null || !code.isEnabled()) {
@@ -309,9 +340,7 @@ public class QrService {
 			throw ApiException.notFound(NOT_AVAILABLE);
 		}
 		FormVersion live = live(form.getId()).orElseThrow(() -> ApiException.notFound(NOT_AVAILABLE));
-		this.scans.save(new QrScan(UUID.randomUUID(), code.getId(), code.getTenantId(), this.clock.instant()));
-		return new PublicQr(code.getDisplayId(), code.getBranchName(), form.getId().toString(),
-				live.getId().toString(), live.getNumber(), live.getName(), live.getQuestions());
+		return new Open(code, form, live);
 	}
 
 	// ----------------------------------------------------------------------------------------------- helpers

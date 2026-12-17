@@ -1,16 +1,19 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { LockIcon, SendIcon } from '../../components/icons'
 import { AlertBanner, Button } from '../../components/ui'
+import { ApiError } from '../../services/apiClient'
 import { initialAnswers, validateAnswer, validateAnswers } from './answers'
 import type { AnswerErrors, AnswerValue, Answers } from './answers'
 import { QuestionField } from './QuestionField'
-import type { FormQuestion } from './types'
+import type { FormProtection, FormQuestion } from './types'
+import { TURNSTILE_SITE_KEY } from './turnstile'
+import { TurnstileWidget } from './TurnstileWidget'
 
 interface DynamicFormProps {
   questions: FormQuestion[]
   /** Called with the validated answers. Throw an Error to show its message above the form. */
-  onSubmit: (answers: Answers) => Promise<void>
+  onSubmit: (answers: Answers, protection: FormProtection) => Promise<void>
 }
 
 // Renders whatever questions a tenant published, in order, and checks them before sending.
@@ -20,6 +23,12 @@ export function DynamicForm({ questions, onSubmit }: DynamicFormProps) {
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [serverError, setServerError] = useState<string | null>(null)
+  // When the form appeared, and the hidden trap field. See FormProtection.
+  const [openedAt] = useState(() => performance.now())
+  const trap = useRef<HTMLInputElement>(null)
+  // The "I am not a robot" token. It works once, so a new one is asked for after every send attempt.
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null)
+  const [captchaResets, setCaptchaResets] = useState(0)
 
   const errorCount = Object.keys(errors).length
 
@@ -34,6 +43,33 @@ export function DynamicForm({ questions, onSubmit }: DynamicFormProps) {
         else delete next[question.id]
         return next
       })
+    }
+  }
+
+  // The server checks everything again (photos, the bot check, how fast the form was sent). Mistakes it names by
+  // question are shown at that question; anything else is shown above the form.
+  const showServerError = (error: unknown) => {
+    if (!(error instanceof ApiError) || Object.keys(error.errors).length === 0) {
+      setServerError(error instanceof Error ? error.message : 'Something went wrong. Please try again.')
+      return
+    }
+
+    const ids = new Set(questions.map((question) => question.id))
+    const perQuestion: AnswerErrors = {}
+    let general: string | null = null
+    for (const [key, message] of Object.entries(error.errors)) {
+      const id = key.startsWith('file:') ? key.slice('file:'.length) : key
+      if (ids.has(id)) perQuestion[id] = message
+      else general ??= message
+    }
+
+    setErrors(perQuestion)
+    setServerError(general ?? (Object.keys(perQuestion).length > 0 ? null : error.message))
+    const first = questions.find((question) => perQuestion[question.id])
+    if (first) {
+      document
+        .getElementById(`question-${first.id}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }
   }
 
@@ -52,12 +88,23 @@ export function DynamicForm({ questions, onSubmit }: DynamicFormProps) {
       return
     }
 
+    if (TURNSTILE_SITE_KEY && !captchaToken) {
+      setServerError('Please wait a moment for the security check to finish, then send again.')
+      return
+    }
+
     setSubmitting(true)
     try {
-      await onSubmit(answers)
+      await onSubmit(answers, {
+        website: trap.current?.value ?? '',
+        fillMillis: Math.round(performance.now() - openedAt),
+        captchaToken: captchaToken ?? undefined,
+      })
     } catch (error) {
-      setServerError(error instanceof Error ? error.message : 'Something went wrong. Please try again.')
+      showServerError(error)
       setSubmitting(false)
+      // The token is used up whether or not the send worked; ask for a new one for the next try.
+      setCaptchaResets((value) => value + 1)
     }
   }
 
@@ -81,6 +128,15 @@ export function DynamicForm({ questions, onSubmit }: DynamicFormProps) {
             onChange={(value) => change(question, value)}
           />
         ))}
+
+        {TURNSTILE_SITE_KEY && (
+          <TurnstileWidget siteKey={TURNSTILE_SITE_KEY} onToken={setCaptchaToken} resetKey={captchaResets} />
+        )}
+
+        {/* A trap for scripts: off screen and skipped by keyboard and screen readers, so a person never fills it. */}
+        <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+          <input ref={trap} type="text" name="website" tabIndex={-1} autoComplete="off" defaultValue="" />
+        </div>
       </div>
 
       <div className="sticky bottom-0 mt-auto flex flex-col items-center gap-2 border-t border-line-subtle bg-surface p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">

@@ -5,7 +5,8 @@ import { registerCase } from '../mocks/cases'
 // Mock implementation. Replace the body with a real call when the backend is ready.
 
 export interface FeedbackReceipt {
-  caseId: string
+  /** The tracking ID the guest keeps, like RX-7K3M9QXA. */
+  trackingId: string
   branch: string
   /** Table the QR code is placed on, if it is mapped to one. */
   table: string | null
@@ -37,7 +38,7 @@ export async function submitFeedback(
   })
 
   return {
-    caseId,
+    trackingId: caseId,
     branch: mockBranding.branch,
     table: mockBranding.table,
     name: values.name || null,
