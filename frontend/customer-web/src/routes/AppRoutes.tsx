@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { CustomerLayout } from '../layout/CustomerLayout'
 import { CaseDetailPage } from '../pages/CaseDetailPage'
 import { GuestFeedbackPage } from '../pages/GuestFeedbackPage'
+import { HomePage } from '../pages/HomePage'
 import { InvalidQrPage } from '../pages/InvalidQrPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { QrEntryPage } from '../pages/QrEntryPage'
@@ -36,7 +37,6 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route element={<CustomerLayout />}>
-        <Route path="/" element={<Navigate to="/feedback/QR-12" replace />} />
         {screens.map((screen) => (
           <Route
             key={screen.path}
@@ -47,6 +47,7 @@ export function AppRoutes() {
       </Route>
       {/* No restaurant is known here, so these use the plain ResolveX header. */}
       <Route element={<CustomerLayout branded={false} />}>
+        <Route path="/" element={<HomePage />} />
         <Route path="invalid-qr" element={<InvalidQrPage />} />
         <Route path="*" element={<Navigate to="/invalid-qr" replace />} />
       </Route>

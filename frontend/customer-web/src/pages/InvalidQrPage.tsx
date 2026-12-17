@@ -7,7 +7,7 @@ const MOCK_REFERENCE = '7F3A-91'
 
 export function InvalidQrPage() {
   const navigate = useNavigate()
-  const qrId = useSearchParams()[0].get('qr') ?? 'QR-12'
+  const qrId = useSearchParams()[0].get('qr')
 
   return (
     <div className="p-4">
@@ -31,15 +31,17 @@ export function InvalidQrPage() {
           variant="outline"
           size="lg"
           className="w-full text-base"
-          onClick={() => navigate('/feedback/QR-12')}
+          onClick={() => navigate('/')}
         >
           <CameraIcon className="size-5" />
           Scan again
         </Button>
 
-        <p className="rounded-sm bg-muted px-2 py-1 font-mono text-xs/4 text-content-tertiary">
-          Error {qrId} · ref {MOCK_REFERENCE}
-        </p>
+        {qrId && (
+          <p className="rounded-sm bg-muted px-2 py-1 font-mono text-xs/4 text-content-tertiary">
+            Error {qrId} · ref {MOCK_REFERENCE}
+          </p>
+        )}
       </Card>
     </div>
   )
