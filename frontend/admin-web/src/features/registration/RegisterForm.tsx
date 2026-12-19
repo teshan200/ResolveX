@@ -4,10 +4,13 @@ import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, Checkbox, Input } from '../../components/ui'
+import { ApiError } from '../../services/api'
 import { registerTenant } from '../../services/registrationService'
 import { PasswordStrength } from './PasswordStrength'
 import { getPasswordStrength, registerSchema } from './schema'
 import type { RegisterFormValues } from './schema'
+
+const FIELDS = ['companyName', 'adminName', 'phone', 'email', 'password', 'acceptTerms'] as const
 
 export function RegisterForm() {
   const navigate = useNavigate()
@@ -17,6 +20,7 @@ export function RegisterForm() {
     register,
     handleSubmit,
     control,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormValues>({
     resolver: zodResolver(registerSchema),
@@ -38,7 +42,20 @@ export function RegisterForm() {
       const result = await registerTenant(values)
       navigate('/verify-email', { state: { email: result.email } })
     } catch (error) {
-      setServerError(error instanceof Error ? error.message : 'Something went wrong')
+      if (error instanceof ApiError) {
+        // The server decides what is valid: show its message next to the field it is about.
+        let shownOnFields = 0
+        for (const field of FIELDS) {
+          const message = error.fieldErrors[field]
+          if (message) {
+            setError(field, { type: 'server', message })
+            shownOnFields += 1
+          }
+        }
+        setServerError(shownOnFields > 0 ? null : error.message)
+      } else {
+        setServerError('Something went wrong')
+      }
     }
   }
 

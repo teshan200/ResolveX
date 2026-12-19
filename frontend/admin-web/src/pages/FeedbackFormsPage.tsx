@@ -1,20 +1,28 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Ban, ChevronsUpDown, CircleCheck, CircleDot, Ellipsis, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { FilterChip, IconButton, SearchField, StatusPill } from '../components/ui'
 import { cn } from '../components/ui/cn'
-import { feedbackForms } from '../features/tenant-admin/mocks'
-import type { FeedbackForm, FormStatus } from '../features/tenant-admin/mocks'
+import type { FormStatus } from '../features/tenant-admin/mocks'
+import { listForms } from '../services/feedbackFormService'
+import type { FormList, FormSortKey } from '../services/feedbackFormService'
 
 type Chip = 'All' | FormStatus
-type SortKey = 'name' | 'status' | 'responses' | 'completion' | 'updated'
+type SortKey = FormSortKey
 interface Sort {
   key: SortKey
   direction: 'asc' | 'desc'
 }
 
 const chips: Chip[] = ['All', 'Published', 'Draft', 'Inactive']
-const statusRank: Record<FormStatus, number> = { Published: 3, Draft: 2, Inactive: 1 }
+const chipCount: Record<Chip, keyof FormList['counts']> = {
+  All: 'all',
+  Published: 'published',
+  Draft: 'draft',
+  Inactive: 'inactive',
+}
+/** Wait this long after the last keystroke before searching. */
+const SEARCH_DELAY_MS = 250
 
 const statusPill: Record<FormStatus, { tone: 'resolved' | 'new' | 'neutral'; icon: typeof Ban }> = {
   Published: { tone: 'resolved', icon: CircleCheck },
@@ -25,8 +33,6 @@ const statusPill: Record<FormStatus, { tone: 'resolved' | 'new' | 'neutral'; ico
 const head =
   'flex h-10 items-center gap-1 border-b border-line bg-canvas px-4 text-xs leading-4 font-semibold whitespace-nowrap text-content-secondary'
 const cell = 'flex h-14 items-center gap-2 overflow-hidden px-4'
-
-const responseCount = (f: FeedbackForm) => (f.responses ? Number(f.responses.replace(/,/g, '')) : -1)
 
 function HeadCell({
   label,
@@ -59,38 +65,44 @@ function HeadCell({
   )
 }
 
-/** Tenant admin "Feedback forms" tab (Figma node 42:4082). Sample data. "New form" and the v5 draft open the builder. */
+/**
+ * Tenant admin "Feedback forms" tab (Figma node 42:4082). Rows come from feedback-service (or the sample data when
+ * VITE_FEEDBACK_MOCK=true). "New form" and each row's name open the builder.
+ */
 export function FeedbackFormsPage() {
   const [chip, setChip] = useState<Chip>('All')
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<Sort | null>(null)
+  const [list, setList] = useState<FormList | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
 
-  const count = (c: Chip) => (c === 'All' ? feedbackForms.length : feedbackForms.filter((f) => f.status === c).length)
-
-  const rows = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    const list = feedbackForms.filter(
-      (f) =>
-        (chip === 'All' || f.status === chip) &&
-        (!q || f.name.toLowerCase().includes(q) || f.scope.toLowerCase().includes(q)),
+  useEffect(() => {
+    let current = true
+    const timer = setTimeout(
+      () => {
+        listForms({ status: chip, search, sort })
+          .then((result) => {
+            if (!current) return
+            setProblem(null)
+            setList(result)
+          })
+          .catch((error: Error) => {
+            if (!current) return
+            setProblem(error.message)
+            setList(null)
+          })
+      },
+      search ? SEARCH_DELAY_MS : 0,
     )
-    if (!sort) return list
-    const dir = sort.direction === 'asc' ? 1 : -1
-    return [...list].sort((a, b) => {
-      switch (sort.key) {
-        case 'name':
-          return dir * a.name.localeCompare(b.name)
-        case 'status':
-          return dir * (statusRank[a.status] - statusRank[b.status])
-        case 'responses':
-          return dir * (responseCount(a) - responseCount(b))
-        case 'completion':
-          return dir * ((a.completion ?? -1) - (b.completion ?? -1))
-        default:
-          return dir * (a.updatedOrder - b.updatedOrder)
-      }
-    })
+    // A newer filter replaces this request, so an older answer never overwrites a newer one.
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
   }, [chip, search, sort])
+
+  const count = (c: Chip) => list?.counts[chipCount[c]] ?? 0
+  const rows = list?.items ?? []
 
   const onSort = (key: SortKey) =>
     setSort((s) => (s?.key === key && s.direction === 'asc' ? { key, direction: 'desc' } : { key, direction: 'asc' }))
@@ -146,14 +158,14 @@ export function FeedbackFormsPage() {
               <div key={f.id} role="row" className="flex w-full border-b border-line-subtle bg-surface last:border-b-0">
                 <div className={cn(cell, 'min-w-0 flex-1')}>
                   <div className="min-w-0 flex-1 whitespace-nowrap">
-                    {f.id === 'f4' ? (
-                      <Link to={`/tenant/feedback-forms/${f.id}`} className="block truncate text-sm leading-5 font-medium hover:underline">
+                    {f.formId ? (
+                      <Link to={`/tenant/feedback-forms/${f.formId}`} className="block truncate text-sm leading-5 font-medium hover:underline">
                         {f.name}
                       </Link>
                     ) : (
                       <p className="truncate text-sm leading-5 font-medium">{f.name}</p>
                     )}
-                    <p className="truncate text-xs leading-4 text-content-tertiary">{f.scope}</p>
+                    {f.scope && <p className="truncate text-xs leading-4 text-content-tertiary">{f.scope}</p>}
                   </div>
                 </div>
                 <div className={cn(cell, 'w-[110px] shrink-0')}>
@@ -168,7 +180,7 @@ export function FeedbackFormsPage() {
                   <p className="min-w-0 flex-1 truncate text-sm leading-5">{f.responses ?? '—'}</p>
                 </div>
                 <div className={cn(cell, 'w-[150px] shrink-0')}>
-                  {f.completion === undefined ? (
+                  {f.completion === null ? (
                     <p className="text-[13px] leading-4.5 text-content-secondary">—</p>
                   ) : (
                     <div className="flex items-center gap-2">
@@ -200,7 +212,9 @@ export function FeedbackFormsPage() {
           })}
         </div>
         {rows.length === 0 && (
-          <p className="px-5 py-10 text-center text-sm leading-5 text-content-secondary">No forms match this filter.</p>
+          <p role={problem ? 'alert' : undefined} className="px-5 py-10 text-center text-sm leading-5 text-content-secondary">
+            {problem ?? (list ? 'No forms match this filter.' : 'Loading forms…')}
+          </p>
         )}
       </section>
     </div>

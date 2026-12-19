@@ -3,6 +3,7 @@ import { Check, Info, Mail, MapPin, Smartphone } from 'lucide-react'
 import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Button, Drawer, Input, Toggle } from '../../../components/ui'
+import { ApiError } from '../../../services/api'
 import { branchSchema } from '../branchSchema'
 import type { BranchFormValues } from '../branchSchema'
 import type { Branch } from '../types'
@@ -27,6 +28,7 @@ export function BranchDrawer({ open, branch, onClose, onSubmit }: BranchDrawerPr
     control,
     handleSubmit,
     reset,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<BranchFormValues>({ resolver: zodResolver(branchSchema), defaultValues: empty })
 
@@ -46,7 +48,19 @@ export function BranchDrawer({ open, branch, onClose, onSubmit }: BranchDrawerPr
   }, [open, branch, reset])
 
   const submit = handleSubmit(async (values) => {
-    await onSubmit(values)
+    try {
+      await onSubmit(values)
+    } catch (error) {
+      // The server checks every rule again. Its messages go under the field they belong to.
+      if (error instanceof ApiError) {
+        const fields = ['name', 'address', 'phone', 'email'] as const
+        const shown = fields.filter((field) => error.fieldErrors[field])
+        shown.forEach((field) => setError(field, { message: error.fieldErrors[field] }))
+        if (shown.length === 0) setError('name', { message: error.message })
+        return
+      }
+      throw error
+    }
     onClose()
   })
 

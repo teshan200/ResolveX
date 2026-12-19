@@ -2,8 +2,9 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Eye, EyeOff, Lock } from 'lucide-react'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Button, Input } from '../../components/ui'
+import { ApiError } from '../../services/api'
 import { resetPassword } from '../../services/authService'
 import { PasswordRequirements } from './PasswordRequirements'
 import { resetPasswordSchema } from './schema'
@@ -11,11 +12,14 @@ import type { ResetPasswordFormValues } from './schema'
 
 export function ResetPasswordForm() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const inviteToken = searchParams.get('token')
   const [showPassword, setShowPassword] = useState(false)
 
   const {
     register,
     handleSubmit,
+    setError,
     control,
     formState: { errors, isValid, isSubmitting },
   } = useForm<ResetPasswordFormValues>({
@@ -28,8 +32,16 @@ export function ResetPasswordForm() {
   const confirmPassword = useWatch({ control, name: 'confirmPassword' })
 
   const onSubmit = async (values: ResetPasswordFormValues) => {
-    await resetPassword(values.password)
-    navigate('/login')
+    try {
+      await resetPassword(values.password, inviteToken)
+      navigate('/login')
+    } catch (error) {
+      // An invitation link can be used once, can expire, and the password can be refused: say which.
+      const problem = error instanceof ApiError ? error : null
+      setError('password', {
+        message: problem?.fieldErrors.password ?? problem?.fieldErrors.token ?? problem?.message ?? 'Something went wrong. Please try again.',
+      })
+    }
   }
 
   return (
@@ -39,6 +51,7 @@ export function ResetPasswordForm() {
         type={showPassword ? 'text' : 'password'}
         placeholder="••••••••••••"
         leadingIcon={<Lock size={18} />}
+        error={errors.password?.type === 'custom' ? errors.password.message : undefined}
         trailing={
           <button
             type="button"

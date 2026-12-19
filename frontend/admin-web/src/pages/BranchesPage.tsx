@@ -41,6 +41,7 @@ export function BranchesPage() {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [drawer, setDrawer] = useState<{ open: boolean; branch?: Branch }>({ open: false })
+  const [problem, setProblem] = useState<string | null>(null)
 
   const load = useCallback(() => {
     listBranches({
@@ -49,7 +50,15 @@ export function BranchesPage() {
       page,
       pageSize: PAGE_SIZE,
       manager: MANAGER_VALUES[MANAGER_OPTIONS.indexOf(manager)],
-    }).then(setList)
+    })
+      .then((result) => {
+        setProblem(null)
+        setList(result)
+      })
+      .catch((error: Error) => {
+        setProblem(error.message)
+        setList(null)
+      })
   }, [search, status, page, manager])
 
   useEffect(() => {
@@ -67,8 +76,13 @@ export function BranchesPage() {
   }
 
   const toggleStatus = async (branch: Branch) => {
-    await setBranchStatus(branch.id, branch.status === 'Active' ? 'Inactive' : 'Active')
-    load()
+    try {
+      await setBranchStatus(branch.id, branch.status === 'Active' ? 'Inactive' : 'Active')
+      load()
+    } catch (error) {
+      setProblem((error as Error).message)
+      setList(null)
+    }
   }
 
   const columns: Column<BranchRow>[] = [
@@ -220,7 +234,7 @@ export function BranchesPage() {
           rowHeight={64}
           empty={
             <p className="px-4 py-10 text-center text-sm leading-5 text-content-secondary">
-              {list ? 'No branches match these filters.' : 'Loading branches…'}
+              {problem ?? (list ? 'No branches match these filters.' : 'Loading branches…')}
             </p>
           }
         />

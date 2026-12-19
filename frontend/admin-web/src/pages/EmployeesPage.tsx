@@ -67,16 +67,19 @@ export function EmployeesPage() {
   const [removing, setRemoving] = useState<EmployeeRow | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [highlight, setHighlight] = useState<EmployeeRow | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   const timers = useRef<number[]>([])
 
   const branchId = branches.find((b) => shortBranch(b.name) === branch.replace('Branch: ', ''))?.id ?? 'All'
   const levelFilter = level === LEVEL_OPTIONS[0] ? 'All' : Number(level.replace('Level ', ''))
 
   const loadReferenceData = useCallback(() => {
-    Promise.all([listBranchOptions(), listEligibleDesignations()]).then(([options, designations]) => {
-      setBranches(options)
-      setGroups(designations)
-    })
+    Promise.all([listBranchOptions(), listEligibleDesignations()])
+      .then(([options, designations]) => {
+        setBranches(options)
+        setGroups(designations)
+      })
+      .catch((error: Error) => setProblem(error.message))
   }, [])
 
   const loadList = useCallback(() => {
@@ -90,7 +93,15 @@ export function EmployeesPage() {
       page,
       // The row that was just added or promoted is shown on top as an extra row.
       pageSize: PAGE_SIZE + (highlight ? 1 : 0),
-    }).then(setList)
+    })
+      .then((result) => {
+        setProblem(null)
+        setList(result)
+      })
+      .catch((error: Error) => {
+        setProblem(error.message)
+        setList(null)
+      })
   }, [search, branch, branchId, designation, levelFilter, status, sort, page, highlight])
 
   useEffect(() => {
@@ -120,7 +131,14 @@ export function EmployeesPage() {
   }
 
   const confirmRemove = async (employee: EmployeeRow) => {
-    await removeEmployee(employee.id)
+    try {
+      await removeEmployee(employee.id)
+    } catch (error) {
+      setProblem((error as Error).message)
+      setRemoving(null)
+      setList(null)
+      return
+    }
     setRemoving(null)
     setDrawer(null)
     loadList()
@@ -324,7 +342,7 @@ export function EmployeesPage() {
             }
             empty={
               <p className="px-4 py-10 text-center text-sm leading-5 text-content-secondary">
-                {list ? 'No employees match these filters.' : 'Loading employees…'}
+                {problem ?? (list ? 'No employees match these filters.' : 'Loading employees…')}
               </p>
             }
           />

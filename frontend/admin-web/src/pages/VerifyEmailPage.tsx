@@ -18,6 +18,7 @@ export function VerifyEmailPage() {
   const email = (location.state as { email?: string } | null)?.email
 
   const [resending, setResending] = useState(false)
+  const [resendError, setResendError] = useState<string | null>(null)
   const [cooldown, setCooldown] = useState(RESEND_COOLDOWN_SECONDS)
   // The email was just sent when this page opens, so the confirmation shows right away.
   const [toastVisible, setToastVisible] = useState(true)
@@ -38,11 +39,17 @@ export function VerifyEmailPage() {
 
   const handleResend = async () => {
     setResending(true)
-    await resendVerificationEmail(email)
-    setResending(false)
-    setCooldown(RESEND_COOLDOWN_SECONDS)
-    setToastVisible(true)
-    setToastRun((run) => run + 1)
+    setResendError(null)
+    try {
+      await resendVerificationEmail(email)
+      setCooldown(RESEND_COOLDOWN_SECONDS)
+      setToastVisible(true)
+      setToastRun((run) => run + 1)
+    } catch (error) {
+      setResendError(error instanceof Error ? error.message : 'Something went wrong')
+    } finally {
+      setResending(false)
+    }
   }
 
   return (
@@ -88,6 +95,11 @@ export function VerifyEmailPage() {
         >
           {cooldown > 0 ? `Resend email in ${formatCountdown(cooldown)}` : 'Resend email'}
         </Button>
+        {resendError && (
+          <p className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-fg">
+            {resendError}
+          </p>
+        )}
       </div>
 
       <div className="flex flex-col gap-2 rounded-lg bg-info-bg p-4">

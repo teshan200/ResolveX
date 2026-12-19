@@ -1,28 +1,21 @@
-import type { RegisterTenantRequest, RegisterTenantResponse } from '../types/tenant'
+import type {
+  RegisterTenantRequest,
+  RegisterTenantResponse,
+  VerifyEmailResponse,
+} from '../types/tenant'
+import { postJson } from './api'
 
-// Mock implementation. Replace the bodies with real calls when the backend is ready.
-
-const TAKEN_EMAIL = 'taken@example.com'
-
-function delay(ms = 600) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+// POST /api/v1/tenants/register
+export function registerTenant(request: RegisterTenantRequest): Promise<RegisterTenantResponse> {
+  return postJson('/api/v1/tenants/register', request)
 }
 
-// POST /tenants/register
-export async function registerTenant(
-  request: RegisterTenantRequest,
-): Promise<RegisterTenantResponse> {
-  await delay()
-
-  if (request.email.toLowerCase() === TAKEN_EMAIL) {
-    throw new Error('An account with this email already exists.')
-  }
-
-  return { tenantId: crypto.randomUUID(), email: request.email }
-}
-
-// POST /tenants/verify-email (resend)
+// POST /api/v1/tenants/resend-verification (always answers 202)
 export async function resendVerificationEmail(email: string): Promise<void> {
-  await delay()
-  console.info(`Mock: verification email resent to ${email}`)
+  await postJson('/api/v1/tenants/resend-verification', { email })
+}
+
+// POST /api/v1/tenants/verify-email (the token comes from the link in the email)
+export function verifyEmail(token: string): Promise<VerifyEmailResponse> {
+  return postJson('/api/v1/tenants/verify-email', { token })
 }

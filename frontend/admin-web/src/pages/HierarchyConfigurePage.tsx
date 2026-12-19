@@ -25,25 +25,39 @@ export function HierarchyConfigurePage() {
   const [draft, setDraft] = useState<Hierarchy | null>(null)
   const [removing, setRemoving] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
 
   useBreadcrumb(['Hierarchy', 'Configure'])
 
   useEffect(() => {
-    getHierarchy().then(setDraft)
+    getHierarchy()
+      .then(setDraft)
+      .catch((error: Error) => setProblem(error.message))
   }, [])
 
   const validation = useMemo(() => (draft ? validateHierarchy(draft) : null), [draft])
 
   if (!draft || !validation) {
-    return <p className="text-sm leading-5 text-content-secondary">Loading hierarchy…</p>
+    return (
+      <p className={problem ? 'text-sm leading-5 text-danger-fg' : 'text-sm leading-5 text-content-secondary'}>
+        {problem ?? 'Loading hierarchy…'}
+      </p>
+    )
   }
 
   const backToHierarchy = () => navigate('/tenant/hierarchy')
 
   const save = async () => {
     setSaving(true)
-    await saveHierarchy(draft)
-    backToHierarchy()
+    setProblem(null)
+    try {
+      await saveHierarchy(draft)
+      backToHierarchy()
+    } catch (error) {
+      // The server checks every rule again. Say what it refused, and let the administrator fix it.
+      setProblem((error as Error).message)
+      setSaving(false)
+    }
   }
 
   return (
@@ -70,6 +84,8 @@ export function HierarchyConfigurePage() {
           </>
         }
       />
+
+      {problem && <p className="text-sm leading-5 text-danger-fg">{problem}</p>}
 
       <div className="grid grid-cols-[minmax(0,1fr)_360px] items-start gap-6">
         <div className="flex flex-col gap-6">
