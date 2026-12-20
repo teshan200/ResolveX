@@ -1,14 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Mail, Send } from 'lucide-react'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { useNavigate } from 'react-router-dom'
 import { Button, Input } from '../../components/ui'
 import { requestPasswordReset } from '../../services/authService'
 import { forgotPasswordSchema } from './schema'
 import type { ForgotPasswordFormValues } from './schema'
 
 export function ForgotPasswordForm() {
-  const navigate = useNavigate()
 
   const {
     register,
@@ -19,11 +18,26 @@ export function ForgotPasswordForm() {
     defaultValues: { email: '' },
   })
 
-  // The real flow sends an email. In this prototype we continue to the reset page,
-  // as if the link in the email had been opened.
+  const [sentTo, setSentTo] = useState<string | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
+
   const onSubmit = async (values: ForgotPasswordFormValues) => {
-    await requestPasswordReset(values.email)
-    navigate('/reset-password')
+    setFailure(null)
+    try {
+      await requestPasswordReset(values.email)
+      setSentTo(values.email)
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : 'Something went wrong')
+    }
+  }
+
+  // The same message whether or not the address has an account.
+  if (sentTo) {
+    return (
+      <p role="status" className="rounded-md border border-success-border bg-success-bg px-3 py-2 text-sm text-success-fg">
+        If {sentTo} has an account, a reset link is on its way. It works for 1 hour.
+      </p>
+    )
   }
 
   return (
@@ -36,6 +50,7 @@ export function ForgotPasswordForm() {
         error={errors.email?.message}
         {...register('email')}
       />
+      {failure && <p role="alert" className="text-sm text-danger-fg">{failure}</p>}
       <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
         Send reset link
         <Send size={20} />
