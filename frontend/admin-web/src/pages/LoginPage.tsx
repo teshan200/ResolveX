@@ -1,13 +1,14 @@
 import { Key, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import { AfterSignIn } from '../auth/AfterSignIn'
 import { AuthMessage } from '../auth/AuthMessage'
 import { startGoogleSignIn } from '../auth/nativeAuth'
 import { useAuth } from '../auth/useAuth'
 import { Button, GoogleButton } from '../components/ui'
 import { LoginForm } from '../features/auth/LoginForm'
 import { AuthLayout } from '../layout/AuthLayout'
-import { accessProblem, areaForRole } from '../services/meService'
+import { accessProblem } from '../services/meService'
 
 export function LoginPage() {
   const auth = useAuth()
@@ -17,7 +18,7 @@ export function LoginPage() {
   if (auth.status === 'ready') {
     const problem = accessProblem(auth.me)
     if (problem) return <AuthMessage title={problem.title} message={problem.message} actions />
-    return <Navigate to={areaForRole(auth.me.role) ?? '/login'} replace />
+    return <AfterSignIn me={auth.me} />
   }
   if (auth.status === 'error') {
     return <AuthMessage title="We could not sign you in" message={auth.message} actions />

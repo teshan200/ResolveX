@@ -1,0 +1,51 @@
+// The company's plan, kept by tenant-service. Card details are never typed here: paying happens on PayHere's page.
+
+import type { PlanId } from '../types/plan'
+import { API_BASE_URL, authedJson } from './api'
+
+export interface Subscription {
+  status: 'NONE' | 'TRIALING' | 'TRIAL_EXPIRED' | 'ACTIVE' | 'PAST_DUE' | 'CANCELLED'
+  planId: PlanId | null
+  outlets: number | null
+  amount: number | null
+  trialEndsAt: string | null
+  nextPaymentOn: string | null
+  companyName: string
+  email: string
+  organizationId: string
+}
+
+export function fetchSubscription(): Promise<Subscription> {
+  return authedJson(API_BASE_URL, 'GET', '/api/v1/subscription')
+}
+
+export function startTrial(planId: PlanId, outlets: number): Promise<Subscription> {
+  return authedJson(API_BASE_URL, 'POST', '/api/v1/subscription/trial', { planId, outlets })
+}
+
+/** Asks the server for a signed checkout, then sends the browser to PayHere with it. */
+export async function payWithPayHere(request: {
+  planId: PlanId
+  outlets: number
+  address: string
+  city: string
+}): Promise<void> {
+  const checkout = await authedJson<{ action: string; fields: Record<string, string> }>(
+    API_BASE_URL,
+    'POST',
+    '/api/v1/subscription/checkout',
+    request,
+  )
+  const form = document.createElement('form')
+  form.method = 'post'
+  form.action = checkout.action
+  for (const [name, value] of Object.entries(checkout.fields)) {
+    const input = document.createElement('input')
+    input.type = 'hidden'
+    input.name = name
+    input.value = value
+    form.appendChild(input)
+  }
+  document.body.appendChild(form)
+  form.submit()
+}
