@@ -49,7 +49,7 @@ class EmailVerificationFlowTests {
 
 	private static final String DOMAIN = "@verification-test.example";
 
-	private static final String LINK_START = "http://localhost:5173/verify-email/confirm?token=";
+	private static final String LINK_START = "http://localhost:5174/verify-email/confirm?token=";
 
 	@Autowired
 	private MockMvc mockMvc;
