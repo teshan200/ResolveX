@@ -310,3 +310,13 @@ The schema user comes from `db/init/04-sla.sql` (apply it by hand on an existing
 - **Roles:** `SUPER_ADMIN`, `TENANT_ADMIN`, `BRANCH_MANAGER`, `STAFF`.
 - **Logging:** never log passwords, tokens or other secrets.
 - **Packages:** `com.resolvex.<service>`, with `controller`, `service`, `repository`, request/response objects and `common`.
+
+## Password reset, plans and payments (tenant-service)
+
+- `POST /api/v1/password-resets` `{email}` always answers 202. `POST /api/v1/password-resets/confirm` `{token, password}` uses the one-time link (valid 1 hour).
+- `GET /api/v1/subscription`, `POST /api/v1/subscription/trial` `{planId, outlets}` and `POST /api/v1/subscription/checkout` `{planId, outlets, address, city}` are for `TENANT_ADMIN`. The 14-day trial is run by ResolveX and needs no card (PayHere's sandbox cannot delay a first charge). Checkout returns the signed fields for PayHere's monthly (recurring) payment.
+- `POST /public/v1/payhere/notify` is called by PayHere. Only a correctly signed notification makes a subscription `ACTIVE`.
+
+To test payments, put `PAYHERE_MERCHANT_ID` and `PAYHERE_MERCHANT_SECRET` (sandbox) in `tenant-service/.env`, open a tunnel to port 8081 and set `PAYHERE_NOTIFY_URL=https://<tunnel>/public/v1/payhere/notify`. Without a tunnel the payment goes through but is never confirmed. Nothing restricts access when a trial expires yet.
+
+Emails (verification, invitation, password reset) are only written to the log unless `MAIL_MODE=smtp` and the `SPRING_MAIL_*` settings are set.
