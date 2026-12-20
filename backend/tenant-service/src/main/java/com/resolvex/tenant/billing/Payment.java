@@ -35,6 +35,15 @@ public class Payment {
 	@Column(nullable = false, length = 3)
 	private String currency;
 
+	@Column(name = "card_method", length = 20)
+	private String cardMethod;
+
+	@Column(name = "card_last4", length = 4)
+	private String cardLast4;
+
+	@Column(name = "card_expiry", length = 8)
+	private String cardExpiry;
+
 	@Column(name = "received_at", nullable = false)
 	private Instant receivedAt;
 
@@ -51,6 +60,26 @@ public class Payment {
 		this.amount = amount;
 		this.currency = currency;
 		this.receivedAt = receivedAt;
+	}
+
+	/** PayHere sends a masked number such as ************1292. */
+	void paidWith(String method, String maskedNumber, String expiry) {
+		this.cardMethod = method == null || method.length() > 20 ? null : method;
+		boolean endsInDigits = maskedNumber != null && maskedNumber.matches(".*\\d{4}");
+		this.cardLast4 = endsInDigits ? maskedNumber.substring(maskedNumber.length() - 4) : null;
+		this.cardExpiry = expiry == null || expiry.length() > 8 ? null : expiry;
+	}
+
+	String getCardMethod() {
+		return this.cardMethod;
+	}
+
+	String getCardLast4() {
+		return this.cardLast4;
+	}
+
+	String getCardExpiry() {
+		return this.cardExpiry;
 	}
 
 	String getPayherePaymentId() {

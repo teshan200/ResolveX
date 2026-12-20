@@ -94,7 +94,8 @@ public class BillingService {
 		return this.payments.findForTenant(tenantId)
 			.stream()
 			.map((payment) -> new PaymentView(payment.getPayherePaymentId(), payment.getReceivedAt(),
-					payment.getAmount(), payment.getStatusCode() == 2 ? "PAID" : "FAILED"))
+					payment.getAmount(), payment.getStatusCode() == 2 ? "PAID" : "FAILED", payment.getCardMethod(),
+					payment.getCardLast4(), payment.getCardExpiry()))
 			.toList();
 	}
 
@@ -224,8 +225,10 @@ public class BillingService {
 			if (this.payments.existsByPayherePaymentIdAndStatusCode(paymentId, status)) {
 				return;
 			}
-			this.payments.save(new Payment(order.getId(), paymentId, status, messageType, paid, currency,
-					this.clock.instant()));
+			Payment payment = new Payment(order.getId(), paymentId, status, messageType, paid, currency,
+					this.clock.instant());
+			payment.paidWith(params.get("method"), params.get("card_no"), params.get("card_expiry"));
+			this.payments.save(payment);
 		}
 		apply(order, status, messageType, params.get("subscription_id"), params.get("item_rec_date_next"));
 	}
@@ -299,7 +302,8 @@ public class BillingService {
 			String email, UUID organizationId) {
 	}
 
-	public record PaymentView(String id, Instant date, BigDecimal amount, String status) {
+	public record PaymentView(String id, Instant date, BigDecimal amount, String status, String cardMethod,
+			String cardLast4, String cardExpiry) {
 	}
 
 	public record Checkout(String action, Map<String, String> fields) {
