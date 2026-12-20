@@ -3,7 +3,7 @@ import { loadSession } from '../auth/nativeAuth'
 // Calls to the backend (tenant-service, org-service). Every error comes back in the same shape
 // { status, message, errors } where `errors` maps field names to messages (see backend/README.md).
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8081'
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8081'
 
 export class ApiError extends Error {
   readonly status: number

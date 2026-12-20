@@ -32,7 +32,12 @@ public class SecurityConfig {
 				.requestMatchers("/actuator/health/**", "/actuator/health", "/actuator/info").permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/v1/tenants/register", "/api/v1/tenants/verify-email",
 						"/api/v1/tenants/resend-verification").permitAll()
-				.requestMatchers(HttpMethod.POST, "/api/v1/invitations/accept").permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/v1/invitations/accept", "/api/v1/password-resets",
+						"/api/v1/password-resets/confirm")
+				.permitAll()
+				// Called by PayHere, not by a signed-in person; the request is checked by its signature.
+				.requestMatchers(HttpMethod.POST, "/public/v1/payhere/notify").permitAll()
+				.requestMatchers("/api/v1/subscription", "/api/v1/subscription/**").hasRole("TENANT_ADMIN")
 				// A branch manager may only create the account of a new staff member (checked in EmployeeAccountService).
 				.requestMatchers(HttpMethod.PUT, "/api/v1/employee-accounts/*").hasAnyRole("TENANT_ADMIN", "BRANCH_MANAGER")
 				.requestMatchers("/api/v1/employee-accounts/**").hasRole("TENANT_ADMIN")

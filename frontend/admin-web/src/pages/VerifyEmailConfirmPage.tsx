@@ -51,12 +51,12 @@ export function VerifyEmailConfirmPage() {
             </span>
             <h1 className="text-3xl leading-9.5 font-semibold tracking-[-0.3px]">Email verified</h1>
             <p className="text-sm leading-5 text-content-secondary">
-              Your ResolveX workspace is active. Choose a plan to continue.
+              Your ResolveX workspace is active. Log in to choose a plan.
             </p>
           </div>
-          <Link to="/choose-plan" className="block">
+          <Link to="/login" className="block">
             <Button size="lg" className="w-full">
-              Continue to choose a plan
+              Log in to continue
               <ArrowRight size={20} />
             </Button>
           </Link>

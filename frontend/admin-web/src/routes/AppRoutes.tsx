@@ -4,6 +4,7 @@ import { AppLayout } from '../layout/AppLayout'
 import { areas, navItems } from '../layout/navigation'
 import { AdminUsersPage } from '../pages/AdminUsersPage'
 import { RequireArea } from '../auth/RequireArea'
+import { RequireCompanyAdmin } from '../auth/RequireCompanyAdmin'
 import { AuthCallbackPage } from '../pages/AuthCallbackPage'
 import { AiReviewQueuePage } from '../pages/AiReviewQueuePage'
 import { AnalyticsPage } from '../pages/AnalyticsPage'
@@ -107,9 +108,9 @@ export function AppRoutes() {
       <Route path="/verify-email/confirm" element={<VerifyEmailConfirmPage />} />
       <Route path="/signup/google" element={<GoogleSignupPage />} />
       <Route path="/signin/google" element={<GoogleSigninPage />} />
-      <Route path="/choose-plan" element={<ChoosePlanPage />} />
-      <Route path="/payment" element={<PaymentPage />} />
-      <Route path="/onboarding-success" element={<OnboardingSuccessPage />} />
+      <Route path="/choose-plan" element={<RequireCompanyAdmin><ChoosePlanPage /></RequireCompanyAdmin>} />
+      <Route path="/payment" element={<RequireCompanyAdmin><PaymentPage /></RequireCompanyAdmin>} />
+      <Route path="/onboarding-success" element={<RequireCompanyAdmin><OnboardingSuccessPage /></RequireCompanyAdmin>} />
       {areas.map((area) => (
         <Route key={area.basePath} path={area.basePath}
           element={
