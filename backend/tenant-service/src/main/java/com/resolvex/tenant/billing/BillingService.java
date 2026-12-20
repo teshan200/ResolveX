@@ -68,6 +68,11 @@ public class BillingService {
 		return view(user, this.subscriptions.findByTenantId(user.tenantId()).orElse(null));
 	}
 
+	@Transactional(readOnly = true)
+	public AccessDecision access(UUID tenantId) {
+		return AccessDecision.of(this.subscriptions.findByTenantId(tenantId).orElse(null), this.clock.instant());
+	}
+
 	@Transactional
 	public SubscriptionView startTrial(CurrentUser user, Plan plan, int outlets) {
 		checkFits(plan, outlets);

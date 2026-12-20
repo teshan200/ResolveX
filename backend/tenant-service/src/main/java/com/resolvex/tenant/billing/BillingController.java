@@ -36,6 +36,12 @@ class BillingController {
 		return this.billing.current(user);
 	}
 
+	/** Every member of a company may ask this: it decides what the web app shows them. */
+	@GetMapping("/api/v1/subscription/access")
+	AccessDecision access(@AuthenticationPrincipal CurrentUser user) {
+		return this.billing.access(user.tenantId());
+	}
+
 	@PostMapping("/api/v1/subscription/trial")
 	BillingService.SubscriptionView startTrial(@AuthenticationPrincipal CurrentUser user,
 			@Valid @RequestBody TrialRequest request) {
