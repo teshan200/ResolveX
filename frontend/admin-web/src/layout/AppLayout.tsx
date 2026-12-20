@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
+import { SubscriptionBanner } from './SubscriptionBanner'
 import { TopBar } from './TopBar'
 import { BreadcrumbContext } from './breadcrumb'
 import { navItems } from './navigation'
@@ -19,6 +20,7 @@ export function AppLayout({ area: baseArea }: { area: NavArea }) {
       <Sidebar area={area} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar crumb={crumbOverride ?? current?.crumb ?? []} initials={area.user.initials} />
+        <SubscriptionBanner />
         <main className="flex-1 p-8">
           <BreadcrumbContext.Provider value={setCrumbOverride}>
             <Outlet />

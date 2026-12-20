@@ -37,6 +37,8 @@ public class SecurityConfig {
 				.permitAll()
 				// Called by PayHere, not by a signed-in person; the request is checked by its signature.
 				.requestMatchers(HttpMethod.POST, "/public/v1/payhere/notify").permitAll()
+				.requestMatchers(HttpMethod.GET, "/api/v1/subscription/access")
+				.hasAnyRole("TENANT_ADMIN", "BRANCH_MANAGER", "STAFF")
 				.requestMatchers("/api/v1/subscription", "/api/v1/subscription/**").hasRole("TENANT_ADMIN")
 				// A branch manager may only create the account of a new staff member (checked in EmployeeAccountService).
 				.requestMatchers(HttpMethod.PUT, "/api/v1/employee-accounts/*").hasAnyRole("TENANT_ADMIN", "BRANCH_MANAGER")

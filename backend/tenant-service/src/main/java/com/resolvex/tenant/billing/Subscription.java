@@ -46,6 +46,12 @@ public class Subscription {
 	@Column(name = "next_payment_on")
 	private LocalDate nextPaymentOn;
 
+	@Column(name = "past_due_since")
+	private Instant pastDueSince;
+
+	@Column(name = "trial_reminder_sent_at")
+	private Instant trialReminderSentAt;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
@@ -85,10 +91,15 @@ public class Subscription {
 		this.status = SubscriptionStatus.ACTIVE;
 		this.payhereSubscriptionId = payhereSubscriptionId;
 		this.nextPaymentOn = nextPaymentOn;
+		this.pastDueSince = null;
 		this.updatedAt = now;
 	}
 
 	void changeStatus(SubscriptionStatus status, Instant now) {
+		// Retries report the same failure again; the grace period counts from the first one.
+		if (status == SubscriptionStatus.PAST_DUE && this.pastDueSince == null) {
+			this.pastDueSince = now;
+		}
 		this.status = status;
 		this.updatedAt = now;
 	}
@@ -115,6 +126,18 @@ public class Subscription {
 
 	String getPayhereSubscriptionId() {
 		return this.payhereSubscriptionId;
+	}
+
+	UUID getTenantId() {
+		return this.tenantId;
+	}
+
+	Instant getPastDueSince() {
+		return this.pastDueSince;
+	}
+
+	void markTrialReminderSent(Instant now) {
+		this.trialReminderSentAt = now;
 	}
 
 	LocalDate getNextPaymentOn() {

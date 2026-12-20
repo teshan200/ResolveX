@@ -49,3 +49,14 @@ export async function payWithPayHere(request: {
   document.body.appendChild(form)
   form.submit()
 }
+
+/** What the company may use right now. The server enforces this; the web app only explains it. */
+export interface Access {
+  level: 'FULL' | 'GRACE' | 'BLOCKED' | 'NO_PLAN'
+  reason: 'ACTIVE' | 'TRIALING' | 'TRIAL_EXPIRED' | 'PAST_DUE' | 'CANCELLED' | 'NONE'
+  endsAt: string | null
+}
+
+export function fetchAccess(): Promise<Access> {
+  return authedJson(API_BASE_URL, 'GET', '/api/v1/subscription/access')
+}
