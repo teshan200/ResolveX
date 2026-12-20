@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom'
 import { Button } from '../../components/ui'
 
 export function CtaBand() {
@@ -11,11 +10,11 @@ export function CtaBand() {
         Launch your first branch today — forms, QR codes and SLA rules come pre-configured for
         restaurants.
       </p>
-      <Link to="/register">
+      <a href="#pricing">
         <Button size="lg" variant="secondary">
-          Start free trial
+          Choose Plan
         </Button>
-      </Link>
+      </a>
     </section>
   )
 }

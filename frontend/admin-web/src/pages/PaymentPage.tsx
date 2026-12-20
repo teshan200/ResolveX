@@ -34,7 +34,9 @@ export function PaymentPage() {
           Complete your setup
         </h1>
         <p className="text-base leading-6 text-content-secondary">
-          Try {plan.name} free for 14 days, or subscribe now.
+          {trialAvailable
+            ? `Try ${plan.name} free for 14 days, or subscribe now.`
+            : `Subscribe to the ${plan.name} plan.`}
         </p>
       </div>
 
@@ -46,7 +48,7 @@ export function PaymentPage() {
           onBack={() => navigate('/choose-plan')}
           onTrialStarted={() => navigate('/onboarding-success')}
         />
-        <OrderSummary plan={plan} outlets={state.outlets} />
+        <OrderSummary plan={plan} outlets={state.outlets} trialAvailable={trialAvailable} />
       </div>
     </OnboardingLayout>
   )
