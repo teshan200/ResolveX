@@ -1,5 +1,6 @@
 package com.resolvex.tenant.billing;
 
+import java.math.BigInteger;
 import java.util.Map;
 
 import org.springframework.http.MediaType;
@@ -37,7 +38,8 @@ class PayHereSubscriptionsClient implements PayHereSubscriptions {
 			.uri(this.payHere.apiUrl() + "/subscription/cancel")
 			.headers((headers) -> headers.setBearerAuth(token.get("access_token").toString()))
 			.contentType(MediaType.APPLICATION_JSON)
-			.body(Map.of("subscription_id", subscriptionId))
+			// PayHere's IDs are numbers, and are sent as numbers.
+			.body(Map.of("subscription_id", new BigInteger(subscriptionId)))
 			.retrieve()
 			.body(Map.class);
 		if (result == null || !"1".equals(String.valueOf(result.get("status")))) {
