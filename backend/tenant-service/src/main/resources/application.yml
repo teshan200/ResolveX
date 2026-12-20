@@ -44,7 +44,7 @@ resolvex:
     mode: ${MAIL_MODE:log}
     from: ${MAIL_FROM:no-reply@resolvex.local}
   verification:
-    frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
+    frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5174}
     token-ttl: 24h
     resend-cooldown: 45s
 
