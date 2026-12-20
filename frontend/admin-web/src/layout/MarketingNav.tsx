@@ -34,9 +34,9 @@ export function MarketingNav() {
               Log in
             </Button>
           </Link>
-          <a href="#pricing">
-            <Button className="font-semibold">Choose Plan</Button>
-          </a>
+          <Link to="/register">
+            <Button className="font-semibold">Start free trial</Button>
+          </Link>
         </div>
       </div>
     </header>

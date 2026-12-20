@@ -1,4 +1,5 @@
 import { ArrowRight, Sparkles } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { Button } from '../../components/ui'
 import { IncidentPreview } from './IncidentPreview'
 
@@ -26,12 +27,12 @@ export function Hero() {
         </p>
 
         <div className="flex flex-wrap justify-center gap-3">
-          <a href="#pricing">
+          <Link to="/register">
             <Button size="lg">
-              Choose Plan
+              Start 14-day free trial
               <ArrowRight size={20} />
             </Button>
-          </a>
+          </Link>
           <Button size="lg" variant="outline">
             Book a demo
           </Button>
