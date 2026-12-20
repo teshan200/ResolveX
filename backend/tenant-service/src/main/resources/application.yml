@@ -43,6 +43,12 @@ resolvex:
     # smtp = send real email; also set the spring.mail.* connection settings.
     mode: ${MAIL_MODE:log}
     from: ${MAIL_FROM:no-reply@resolvex.local}
+  payhere:
+    # Sandbox by default. The secret lives only in .env; notify-url must be reachable from the internet.
+    merchant-id: ${PAYHERE_MERCHANT_ID:}
+    merchant-secret: ${PAYHERE_MERCHANT_SECRET:}
+    checkout-url: ${PAYHERE_CHECKOUT_URL:https://sandbox.payhere.lk/pay/checkout}
+    notify-url: ${PAYHERE_NOTIFY_URL:http://localhost:8081/public/v1/payhere/notify}
   verification:
     frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5174}
     token-ttl: 24h
