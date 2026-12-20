@@ -68,6 +68,9 @@ export interface Payment {
   date: string
   amount: number
   status: 'PAID' | 'FAILED'
+  cardMethod: string | null
+  cardLast4: string | null
+  cardExpiry: string | null
 }
 
 export function fetchPayments(): Promise<Payment[]> {
