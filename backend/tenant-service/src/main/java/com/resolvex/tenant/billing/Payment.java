@@ -53,4 +53,20 @@ public class Payment {
 		this.receivedAt = receivedAt;
 	}
 
+	String getPayherePaymentId() {
+		return this.payherePaymentId;
+	}
+
+	int getStatusCode() {
+		return this.statusCode;
+	}
+
+	BigDecimal getAmount() {
+		return this.amount;
+	}
+
+	Instant getReceivedAt() {
+		return this.receivedAt;
+	}
+
 }

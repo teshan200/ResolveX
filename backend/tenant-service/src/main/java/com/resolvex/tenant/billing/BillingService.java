@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -51,9 +52,12 @@ public class BillingService {
 
 	private final Clock clock;
 
+	private final PayHereSubscriptions payHereSubscriptions;
+
 	public BillingService(SubscriptionRepository subscriptions, PaymentOrderRepository orders,
 			PaymentRepository payments, TenantUserRepository users, PayHereProperties payHere,
-			VerificationProperties web, Clock clock) {
+			VerificationProperties web, Clock clock, PayHereSubscriptions payHereSubscriptions) {
+		this.payHereSubscriptions = payHereSubscriptions;
 		this.subscriptions = subscriptions;
 		this.orders = orders;
 		this.payments = payments;
@@ -83,6 +87,54 @@ public class BillingService {
 		Subscription trial = this.subscriptions
 			.saveAndFlush(Subscription.trial(user.tenantId(), plan, outlets, now.plus(TRIAL), now));
 		return view(user, trial);
+	}
+
+	@Transactional(readOnly = true)
+	public List<PaymentView> payments(UUID tenantId) {
+		return this.payments.findForTenant(tenantId)
+			.stream()
+			.map((payment) -> new PaymentView(payment.getPayherePaymentId(), payment.getReceivedAt(),
+					payment.getAmount(), payment.getStatusCode() == 2 ? "PAID" : "FAILED"))
+			.toList();
+	}
+
+	/** Stops future charges at PayHere first; nothing changes here unless PayHere confirms. */
+	@Transactional
+	public SubscriptionView cancel(CurrentUser user) {
+		Subscription subscription = this.subscriptions.findByTenantId(user.tenantId())
+			.filter(BillingService::cancellable)
+			.orElseThrow(() -> ApiException.conflict("There is no paid subscription to cancel.", "subscription"));
+		if (!this.payHere.apiConfigured()) {
+			throw ApiException.serviceUnavailable("Cancelling is not set up yet. Please contact support.");
+		}
+		try {
+			this.payHereSubscriptions.cancel(subscription.getPayhereSubscriptionId());
+		}
+		catch (RuntimeException ex) {
+			log.error("Could not cancel PayHere subscription for company {}", user.tenantId(), ex);
+			throw ApiException.serviceUnavailable("PayHere could not cancel the subscription. Please try again.");
+		}
+		subscription.changeStatus(SubscriptionStatus.CANCELLED, this.clock.instant());
+		return view(user, subscription);
+	}
+
+	private static boolean cancellable(Subscription subscription) {
+		return subscription.getPayhereSubscriptionId() != null
+				&& (subscription.getStatus() == SubscriptionStatus.ACTIVE
+						|| subscription.getStatus() == SubscriptionStatus.PAST_DUE);
+	}
+
+	/** A company that subscribes again must not keep being charged for the subscription it replaced. */
+	private void cancelReplaced(String oldId) {
+		try {
+			if (!this.payHere.apiConfigured()) {
+				throw new IllegalStateException("No PayHere API key");
+			}
+			this.payHereSubscriptions.cancel(oldId);
+		}
+		catch (RuntimeException ex) {
+			log.error("Cancel PayHere subscription {} by hand: it was replaced but is still charging", oldId, ex);
+		}
 	}
 
 	/** The fields the browser posts to PayHere's checkout page, where the card details are typed. */
@@ -188,6 +240,15 @@ public class BillingService {
 				subscription = this.subscriptions.save(Subscription.paid(order.getTenantId(), order.getPlan(),
 						order.getOutlets(), order.getAmount(), now));
 			}
+			String oldId = subscription.getPayhereSubscriptionId();
+			boolean another = oldId != null && payhereId != null && !oldId.equals(payhereId);
+			if (another) {
+				// A late monthly charge of a replaced subscription must not take over the current one.
+				if (!"AUTHORIZATION_SUCCESS".equals(messageType)) {
+					return;
+				}
+				cancelReplaced(oldId);
+			}
 			subscription.activate(order.getPlan(), order.getOutlets(), order.getAmount(), payhereId,
 					parseDate(nextDate), now);
 			return;
@@ -222,19 +283,23 @@ public class BillingService {
 
 	private SubscriptionView view(CurrentUser user, Subscription subscription) {
 		if (subscription == null) {
-			return new SubscriptionView("NONE", null, null, null, null, null, user.tenantName(), user.email(),
-					user.tenantId());
+			return new SubscriptionView("NONE", null, null, null, null, null, null, false, user.tenantName(),
+					user.email(), user.tenantId());
 		}
 		boolean expired = subscription.getStatus() == SubscriptionStatus.TRIALING
 				&& !this.clock.instant().isBefore(subscription.getTrialEndsAt());
 		return new SubscriptionView(expired ? "TRIAL_EXPIRED" : subscription.getStatus().name(),
 				subscription.getPlan().name().toLowerCase(Locale.ROOT), subscription.getOutlets(),
 				subscription.getAmount(), subscription.getTrialEndsAt(), subscription.getNextPaymentOn(),
-				user.tenantName(), user.email(), user.tenantId());
+				subscription.getPaidUntil(), cancellable(subscription), user.tenantName(), user.email(), user.tenantId());
 	}
 
 	public record SubscriptionView(String status, String planId, Integer outlets, BigDecimal amount,
-			Instant trialEndsAt, LocalDate nextPaymentOn, String companyName, String email, UUID organizationId) {
+			Instant trialEndsAt, LocalDate nextPaymentOn, Instant paidUntil, boolean cancellable, String companyName,
+			String email, UUID organizationId) {
+	}
+
+	public record PaymentView(String id, Instant date, BigDecimal amount, String status) {
 	}
 
 	public record Checkout(String action, Map<String, String> fields) {

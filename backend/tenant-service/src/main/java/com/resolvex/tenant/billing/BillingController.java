@@ -1,5 +1,6 @@
 package com.resolvex.tenant.billing;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -40,6 +41,16 @@ class BillingController {
 	@GetMapping("/api/v1/subscription/access")
 	AccessDecision access(@AuthenticationPrincipal CurrentUser user) {
 		return this.billing.access(user.tenantId());
+	}
+
+	@GetMapping("/api/v1/subscription/payments")
+	List<BillingService.PaymentView> payments(@AuthenticationPrincipal CurrentUser user) {
+		return this.billing.payments(user.tenantId());
+	}
+
+	@PostMapping("/api/v1/subscription/cancel")
+	BillingService.SubscriptionView cancel(@AuthenticationPrincipal CurrentUser user) {
+		return this.billing.cancel(user);
 	}
 
 	@PostMapping("/api/v1/subscription/trial")

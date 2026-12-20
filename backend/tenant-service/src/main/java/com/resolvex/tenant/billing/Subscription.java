@@ -3,6 +3,7 @@ package com.resolvex.tenant.billing;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -52,6 +53,9 @@ public class Subscription {
 	@Column(name = "trial_reminder_sent_at")
 	private Instant trialReminderSentAt;
 
+	@Column(name = "paid_until")
+	private Instant paidUntil;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
@@ -92,6 +96,7 @@ public class Subscription {
 		this.payhereSubscriptionId = payhereSubscriptionId;
 		this.nextPaymentOn = nextPaymentOn;
 		this.pastDueSince = null;
+		this.paidUntil = now.atZone(ZoneOffset.UTC).plusMonths(1).toInstant();
 		this.updatedAt = now;
 	}
 
@@ -138,6 +143,10 @@ public class Subscription {
 
 	void markTrialReminderSent(Instant now) {
 		this.trialReminderSentAt = now;
+	}
+
+	Instant getPaidUntil() {
+		return this.paidUntil;
 	}
 
 	LocalDate getNextPaymentOn() {

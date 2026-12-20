@@ -23,7 +23,12 @@ public record AccessDecision(Level level, String reason, Instant endsAt) {
 		}
 		return switch (subscription.getStatus()) {
 			case ACTIVE -> new AccessDecision(Level.FULL, "ACTIVE", null);
-			case CANCELLED -> new AccessDecision(Level.BLOCKED, "CANCELLED", null);
+			case CANCELLED -> {
+				// The month already paid for stays usable.
+				Instant end = subscription.getPaidUntil();
+				yield end != null && now.isBefore(end) ? new AccessDecision(Level.FULL, "CANCELLED", end)
+						: new AccessDecision(Level.BLOCKED, "CANCELLED", end);
+			}
 			case TRIALING -> {
 				Instant end = subscription.getTrialEndsAt();
 				yield now.isBefore(end) ? new AccessDecision(Level.FULL, "TRIALING", end)
