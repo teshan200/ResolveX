@@ -49,6 +49,10 @@ resolvex:
     merchant-secret: ${PAYHERE_MERCHANT_SECRET:}
     checkout-url: ${PAYHERE_CHECKOUT_URL:https://sandbox.payhere.lk/pay/checkout}
     notify-url: ${PAYHERE_NOTIFY_URL:http://localhost:8081/public/v1/payhere/notify}
+    # Only for cancelling subscriptions: PayHere > Settings > API Keys.
+    api-url: ${PAYHERE_API_URL:https://sandbox.payhere.lk/merchant/v1}
+    app-id: ${PAYHERE_APP_ID:}
+    app-secret: ${PAYHERE_APP_SECRET:}
   verification:
     frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5174}
     token-ttl: 24h

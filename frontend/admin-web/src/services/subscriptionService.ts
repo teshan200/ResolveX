@@ -10,6 +10,8 @@ export interface Subscription {
   amount: number | null
   trialEndsAt: string | null
   nextPaymentOn: string | null
+  paidUntil: string | null
+  cancellable: boolean
   companyName: string
   email: string
   organizationId: string
@@ -59,4 +61,22 @@ export interface Access {
 
 export function fetchAccess(): Promise<Access> {
   return authedJson(API_BASE_URL, 'GET', '/api/v1/subscription/access')
+}
+
+export interface Payment {
+  id: string
+  date: string
+  amount: number
+  status: 'PAID' | 'FAILED'
+  cardMethod: string | null
+  cardLast4: string | null
+  cardExpiry: string | null
+}
+
+export function fetchPayments(): Promise<Payment[]> {
+  return authedJson(API_BASE_URL, 'GET', '/api/v1/subscription/payments')
+}
+
+export function cancelSubscription(): Promise<Subscription> {
+  return authedJson(API_BASE_URL, 'POST', '/api/v1/subscription/cancel')
 }
