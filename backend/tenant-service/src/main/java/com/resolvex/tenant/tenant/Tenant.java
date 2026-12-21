@@ -31,6 +31,9 @@ public class Tenant {
 	@Column(name = "terms_accepted_at")
 	private Instant termsAcceptedAt;
 
+	@Column(name = "platform", nullable = false)
+	private boolean platform;
+
 	protected Tenant() {
 	}
 
@@ -44,6 +47,17 @@ public class Tenant {
 		this.status = status;
 		this.createdAt = createdAt;
 		this.termsAcceptedAt = termsAcceptedAt;
+	}
+
+	/** The company that ResolveX\'s own staff belong to. It is not a customer and never counts as one. */
+	public static Tenant platform(UUID id, String name, Instant now) {
+		Tenant tenant = new Tenant(id, name, TenantStatus.ACTIVE, now, now);
+		tenant.platform = true;
+		return tenant;
+	}
+
+	public boolean isPlatform() {
+		return this.platform;
 	}
 
 	public UUID getId() {

@@ -43,6 +43,11 @@ resolvex:
     # smtp = send real email; also set the spring.mail.* connection settings.
     mode: ${MAIL_MODE:log}
     from: ${MAIL_FROM:no-reply@resolvex.local}
+  superadmin:
+    # Only used while no super admin exists. Remove the password from .env after the first start.
+    email: ${SUPERADMIN_EMAIL:}
+    password: ${SUPERADMIN_PASSWORD:}
+    name: ${SUPERADMIN_NAME:Platform Admin}
   payhere:
     # Sandbox by default. The secret lives only in .env; notify-url must be reachable from the internet.
     merchant-id: ${PAYHERE_MERCHANT_ID:}

@@ -322,3 +322,16 @@ To test payments, put `PAYHERE_MERCHANT_ID` and `PAYHERE_MERCHANT_SECRET` (sandb
 Emails (verification, invitation, password reset) are only written to the log unless `MAIL_MODE=smtp` and the `SPRING_MAIL_*` settings are set.
 
 `GET /api/v1/subscription/payments` lists a company's PayHere payments, and `POST /api/v1/subscription/cancel` stops future charges (the paid month stays usable). Cancelling needs a PayHere API key: create one under Settings > API Keys with "Automated Charging API" and set `PAYHERE_APP_ID` and `PAYHERE_APP_SECRET` in `tenant-service/.env`. When a company subscribes again, the subscription it replaces is cancelled automatically.
+
+## First super admin (tenant-service)
+
+There is no public way to become a super admin. To create the first one, add these to `tenant-service/.env`, start the service once, then **delete `SUPERADMIN_PASSWORD`**:
+
+```
+SUPERADMIN_EMAIL=an email that is not used by any company account
+SUPERADMIN_PASSWORD=a password you choose
+SUPERADMIN_NAME=Platform Admin
+```
+
+The login is created in Asgardeo and the account belongs to a special "ResolveX Platform" company (`tenants.platform = true`), which is not a customer. Nothing happens once a super admin exists.
+

@@ -11,6 +11,8 @@ public interface TenantUserRepository extends JpaRepository<TenantUser, UUID> {
 
 	boolean existsByEmailIgnoreCase(String email);
 
+	boolean existsByRole(UserRole role);
+
 	Optional<TenantUser> findByEmailIgnoreCase(String email);
 
 	Optional<TenantUser> findByEmployeeId(UUID employeeId);
