@@ -7,6 +7,9 @@ import { RequireArea } from '../auth/RequireArea'
 import { RequireCompanyAdmin } from '../auth/RequireCompanyAdmin'
 import { AuthCallbackPage } from '../pages/AuthCallbackPage'
 import { AiReviewQueuePage } from '../pages/AiReviewQueuePage'
+import { AnnouncementDetailPage } from '../pages/AnnouncementDetailPage'
+import { AnnouncementEditorPage } from '../pages/AnnouncementEditorPage'
+import { AnnouncementsPage } from '../pages/AnnouncementsPage'
 import { AnalyticsPage } from '../pages/AnalyticsPage'
 import { BillingPage } from '../pages/BillingPage'
 import { BranchEmployeesPage } from '../pages/BranchEmployeesPage'
@@ -18,6 +21,8 @@ import { BranchTicketDetailPage } from '../pages/BranchTicketDetailPage'
 import { BranchTicketsPage } from '../pages/BranchTicketsPage'
 import { ChoosePlanPage } from '../pages/ChoosePlanPage'
 import { CompaniesPage } from '../pages/CompaniesPage'
+import { CouponDetailPage } from '../pages/CouponDetailPage'
+import { CouponsPage } from '../pages/CouponsPage'
 import { ComplaintDetailPage } from '../pages/ComplaintDetailPage'
 import { ComplaintsOverviewPage } from '../pages/ComplaintsOverviewPage'
 import { EscalatedToMePage } from '../pages/EscalatedToMePage'
@@ -70,6 +75,8 @@ const builtPages: Record<string, ReactElement> = {
   
   '/super-admin/subscriptions': <SubscriptionsPage />,
   '/super-admin/plans': <PlansPricingPage />,
+  '/super-admin/coupons': <CouponsPage />,
+  '/super-admin/announcements': <AnnouncementsPage />,
   '/super-admin/audit-log': <PlatformAuditLogPage />,
   '/branch/escalations': <EscalationInboxPage />,
   '/branch/analytics': <BranchAnalyticsPage />,
@@ -132,7 +139,13 @@ export function AppRoutes() {
             />
           ))}
           {area.basePath === '/super-admin' && (
-            <Route path="companies/:companyId" element={<TenantDetailPage />} />
+            <>
+              <Route path="companies/:companyId" element={<TenantDetailPage />} />
+              <Route path="coupons/:couponId" element={<CouponDetailPage />} />
+              <Route path="announcements/new" element={<AnnouncementEditorPage />} />
+              <Route path="announcements/:announcementId" element={<AnnouncementDetailPage />} />
+              <Route path="announcements/:announcementId/edit" element={<AnnouncementEditorPage />} />
+            </>
           )}
           {area.basePath === '/branch' && (
             <Route path="tickets/:ticketId" element={<BranchTicketDetailPage />} />

@@ -9,12 +9,14 @@ import {
   History,
   Layers,
   LayoutDashboard,
+  Megaphone,
   Network,
   QrCode,
   Settings,
   Sparkles,
   Store,
   Ticket,
+  TicketPercent,
   Timer,
   Users,
 } from 'lucide-react'
@@ -86,11 +88,23 @@ export const superAdminArea: NavArea = {
           crumb: ['Tenants', 'Subscriptions'],
         },
         { label: 'Plans', path: 'plans', icon: Layers, crumb: ['Tenants', 'Plans'] },
+        {
+          label: 'Coupons',
+          path: 'coupons',
+          icon: TicketPercent,
+          crumb: ['Tenants', 'Coupons'],
+        },
       ],
     },
     {
       heading: 'Platform',
       items: [
+        {
+          label: 'Announcements',
+          path: 'announcements',
+          icon: Megaphone,
+          crumb: ['Platform', 'Announcements'],
+        },
         {
           label: 'Platform audit log',
           path: 'audit-log',
