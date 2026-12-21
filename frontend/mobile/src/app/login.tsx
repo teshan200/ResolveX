@@ -9,12 +9,12 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   type TextInputInstance,
   View,
 } from 'react-native';
 
-import { Brand, FigmaSpace, InterFonts, Radius, Ring, Spacing } from '@/constants/theme';
+import { FormField } from '@/components/form-field';
+import { Brand, FigmaSpace, InterFonts, Radius, Spacing } from '@/constants/theme';
 import { useSession } from '@/hooks/use-session';
 import { AuthError } from '@/services/auth/asgardeo';
 
@@ -50,7 +50,6 @@ export default function LoginScreen() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [rememberDevice, setRememberDevice] = useState(true);
-  const [focusedField, setFocusedField] = useState<FieldName | null>(null);
   const [errors, setErrors] = useState<FormErrors>({});
   const [signInError, setSignInError] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
@@ -103,16 +102,6 @@ export default function LoginScreen() {
     }
   }
 
-  function inputStateStyle(field: FieldName) {
-    if (errors[field]) {
-      return styles.inputError;
-    }
-    if (focusedField === field) {
-      return styles.inputFocused;
-    }
-    return null;
-  }
-
   return (
     <View style={styles.container}>
       <StatusBar style="dark" />
@@ -137,57 +126,33 @@ export default function LoginScreen() {
           </View>
 
           <View style={styles.fields}>
-            <View style={styles.field}>
-              <Text style={styles.label}>Staff ID or email</Text>
-              <View style={[styles.input, inputStateStyle('identifier')]}>
-                <Image
-                  source={require('@/assets/images/login/user.svg')}
-                  style={styles.leadingIcon}
-                  contentFit="contain"
-                />
-                <TextInput
-                  style={styles.inputValue}
-                  value={identifier}
-                  onChangeText={handleIdentifierChange}
-                  onFocus={() => setFocusedField('identifier')}
-                  onBlur={() => setFocusedField(null)}
-                  onSubmitEditing={() => passwordInputRef.current?.focus()}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="email-address"
-                  returnKeyType="next"
-                  submitBehavior="submit"
-                  selectionColor={Brand.bgBrand}
-                />
-              </View>
-              {errors.identifier ? <Text style={styles.errorText}>{errors.identifier}</Text> : null}
-            </View>
+            <FormField
+              label="Staff ID or email"
+              icon={require('@/assets/images/login/user.svg')}
+              error={errors.identifier}
+              value={identifier}
+              onChangeText={handleIdentifierChange}
+              onSubmitEditing={() => passwordInputRef.current?.focus()}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              returnKeyType="next"
+              submitBehavior="submit"
+            />
 
-            <View style={styles.field}>
-              <Text style={styles.label}>Password</Text>
-              <View style={[styles.input, inputStateStyle('password')]}>
-                <Image
-                  source={require('@/assets/images/login/lock.svg')}
-                  style={styles.leadingIcon}
-                  contentFit="contain"
-                />
-                <TextInput
-                  ref={passwordInputRef}
-                  style={[styles.inputValue, styles.inputValueMuted]}
-                  value={password}
-                  onChangeText={handlePasswordChange}
-                  onFocus={() => setFocusedField('password')}
-                  onBlur={() => setFocusedField(null)}
-                  onSubmitEditing={handleSignIn}
-                  secureTextEntry
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  returnKeyType="done"
-                  selectionColor={Brand.bgBrand}
-                />
-              </View>
-              {errors.password ? <Text style={styles.errorText}>{errors.password}</Text> : null}
-            </View>
+            <FormField
+              label="Password"
+              icon={require('@/assets/images/login/lock.svg')}
+              error={errors.password}
+              inputRef={passwordInputRef}
+              password
+              value={password}
+              onChangeText={handlePasswordChange}
+              onSubmitEditing={handleSignIn}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="done"
+            />
 
             <View style={styles.options}>
               <Pressable
@@ -300,53 +265,6 @@ const styles = StyleSheet.create({
   fields: {
     alignSelf: 'stretch',
     gap: Spacing.three,
-  },
-  field: {
-    alignSelf: 'stretch',
-    gap: FigmaSpace.onePointFive,
-  },
-  label: {
-    fontFamily: InterFonts.medium,
-    fontSize: 13,
-    lineHeight: 18,
-    color: Brand.textPrimary,
-  },
-  input: {
-    alignSelf: 'stretch',
-    height: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: FigmaSpace.three,
-    backgroundColor: Brand.bgSurface,
-    borderWidth: 1,
-    borderColor: Brand.borderDefault,
-    borderRadius: Radius.md,
-  },
-  inputFocused: {
-    borderWidth: 1.5,
-    borderColor: Brand.borderFocus,
-    boxShadow: `0 0 0 3px ${Ring.focus}`,
-  },
-  inputError: {
-    borderWidth: 1.5,
-    borderColor: Brand.dangerFg,
-    boxShadow: `0 0 0 3px ${Ring.danger}`,
-  },
-  leadingIcon: {
-    width: 18,
-    height: 18,
-  },
-  inputValue: {
-    flex: 1,
-    padding: 0,
-    fontFamily: InterFonts.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: Brand.textPrimary,
-  },
-  inputValueMuted: {
-    color: Brand.textTertiary,
   },
   errorText: {
     fontFamily: InterFonts.regular,
