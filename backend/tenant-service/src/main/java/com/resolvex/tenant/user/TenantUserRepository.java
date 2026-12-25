@@ -19,4 +19,6 @@ public interface TenantUserRepository extends JpaRepository<TenantUser, UUID> {
 
 	java.util.List<TenantUser> findByTenantIdAndRoleAndStatus(UUID tenantId, UserRole role, UserStatus status);
 
+	java.util.List<TenantUser> findByTenantIdInOrderByCreatedAt(java.util.Collection<UUID> tenantIds);
+
 }
