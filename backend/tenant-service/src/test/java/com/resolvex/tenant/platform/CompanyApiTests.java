@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -162,6 +163,32 @@ class CompanyApiTests {
 		act("owner", company.getId(), "suspend", body).andExpect(status().isForbidden());
 		act("root", this.platform.getId(), "suspend", body).andExpect(status().isNotFound());
 		assertThat(this.audit.findByTargetTenantIdOrderByCreatedAt(company.getId())).isEmpty();
+	}
+
+	@Test
+	void deletingHidesTheCompanyLocksItOutAndKeepsItsEmails() throws Exception {
+		Tenant company = company("Spice " + this.marker, TenantStatus.ACTIVE);
+		person(company, "owner", UserRole.TENANT_ADMIN);
+
+		remove("owner", company.getId(), "Closed").andExpect(status().isForbidden());
+		remove("root", this.platform.getId(), "Closed").andExpect(status().isNotFound());
+		remove("root", company.getId(), " ").andExpect(status().isBadRequest());
+		remove("root", company.getId(), "Closed").andExpect(status().isNoContent());
+
+		open("root", company.getId()).andExpect(status().isNotFound());
+		search("root", this.marker).andExpect(jsonPath("$.total").value(0));
+		this.mockMvc.perform(get("/api/v1/subscription").header("Authorization", "Bearer owner"))
+			.andExpect(status().isForbidden());
+		assertThat(this.users.existsByEmailIgnoreCase(email("owner"))).isTrue();
+		assertThat(this.audit.findByTargetTenantIdOrderByCreatedAt(company.getId()))
+			.extracting(AuditEntry::getAction)
+			.containsExactly(AuditAction.DELETE);
+	}
+
+	private ResultActions remove(String token, UUID id, String reason) throws Exception {
+		return this.mockMvc.perform(delete(URL + "/" + id).header("Authorization", "Bearer " + token)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"reason\":\"" + reason + "\"}"));
 	}
 
 	private ResultActions act(String token, UUID id, String action, String body) throws Exception {

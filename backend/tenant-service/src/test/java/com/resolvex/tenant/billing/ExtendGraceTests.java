@@ -2,6 +2,7 @@ package com.resolvex.tenant.billing;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -95,6 +96,25 @@ class ExtendGraceTests {
 		extend(3).andExpect(status().isBadRequest());
 		extend(31).andExpect(status().isBadRequest());
 		assertThat(level(subscription)).isEqualTo(AccessDecision.Level.BLOCKED);
+	}
+
+	@Test
+	void aCompanyPayHereStillChargesCannotBeDeletedUntilCancelled() throws Exception {
+		Subscription subscription = Subscription.paid(this.companyId, Plan.PRO, 5, Plan.PRO.monthlyPrice(5),
+				Instant.now());
+		subscription.activate(Plan.PRO, 5, Plan.PRO.monthlyPrice(5), "p-2", LocalDate.now(), Instant.now());
+		subscription = this.subscriptions.saveAndFlush(subscription);
+
+		remove().andExpect(status().isConflict());
+		subscription.changeStatus(SubscriptionStatus.CANCELLED, Instant.now());
+		remove().andExpect(status().isNoContent());
+	}
+
+	private ResultActions remove() throws Exception {
+		return this.mockMvc.perform(delete("/api/v1/platform/companies/" + this.companyId)
+			.header("Authorization", "Bearer tok")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"reason\":\"Closed\"}"));
 	}
 
 	private Subscription failedPayment(Duration ago) {

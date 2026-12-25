@@ -13,6 +13,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
+import com.resolvex.tenant.tenant.TenantRepository;
+import com.resolvex.tenant.tenant.TenantStatus;
 import com.resolvex.tenant.user.TenantUserRepository;
 import com.resolvex.tenant.user.UserRole;
 import com.resolvex.tenant.user.UserStatus;
@@ -40,13 +42,16 @@ class TrialReminderJob {
 
 	private final Clock clock;
 
+	private final TenantRepository tenants;
+
 	TrialReminderJob(SubscriptionRepository subscriptions, TenantUserRepository users, TrialReminderSender sender,
-			VerificationProperties web, Clock clock) {
+			VerificationProperties web, Clock clock, TenantRepository tenants) {
 		this.subscriptions = subscriptions;
 		this.users = users;
 		this.sender = sender;
 		this.web = web;
 		this.clock = clock;
+		this.tenants = tenants;
 	}
 
 	@Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1H")
@@ -55,6 +60,12 @@ class TrialReminderJob {
 		String link = this.web.frontendBaseUrl().replaceAll("/+$", "") + "/choose-plan";
 		for (Subscription trial : this.subscriptions.findByStatusAndTrialReminderSentAtIsNullAndTrialEndsAtBetween(
 				SubscriptionStatus.TRIALING, now, now.plus(NOTICE))) {
+			// A suspended or deleted company is not invited to pay.
+			if (this.tenants.findById(trial.getTenantId())
+				.filter((tenant) -> tenant.getStatus() == TenantStatus.ACTIVE)
+				.isEmpty()) {
+				continue;
+			}
 			try {
 				this.users
 					.findByTenantIdAndRoleAndStatus(trial.getTenantId(), UserRole.TENANT_ADMIN, UserStatus.ACTIVE)

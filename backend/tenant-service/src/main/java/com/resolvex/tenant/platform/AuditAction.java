@@ -4,6 +4,7 @@ public enum AuditAction {
 
 	SUSPEND,
 	REACTIVATE,
-	EXTEND_GRACE
+	EXTEND_GRACE,
+	DELETE
 
 }

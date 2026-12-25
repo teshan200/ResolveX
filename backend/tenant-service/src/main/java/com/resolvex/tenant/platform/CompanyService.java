@@ -112,6 +112,18 @@ class CompanyService {
 		return views(List.of(tenant)).get(0);
 	}
 
+	@Transactional
+	void delete(UUID id, String actorEmail, String reason) {
+		Tenant tenant = customer(id);
+		SubscriptionSummary subscription = this.subscriptions.forCompanies(List.of(id)).get(id);
+		if (subscription != null && subscription.charging()) {
+			throw ApiException.conflict("Cancel the subscription first: PayHere is still charging this company.",
+					"subscription");
+		}
+		tenant.delete();
+		record(actorEmail, AuditAction.DELETE, id, reason, null);
+	}
+
 	/** Call after the suspension is saved: a mail problem is logged and never undoes it. */
 	void notifyAdmins(CompanyView company, String reason) {
 		for (TenantUser admin : this.users.findByTenantIdAndRoleAndStatus(company.id(), UserRole.TENANT_ADMIN,

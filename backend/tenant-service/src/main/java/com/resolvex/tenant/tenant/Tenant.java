@@ -89,6 +89,11 @@ public class Tenant {
 		this.status = TenantStatus.ACTIVE;
 	}
 
+	/** Removes the company without erasing it: nobody can sign in, and its emails stay taken. */
+	public void delete() {
+		this.status = TenantStatus.DELETED;
+	}
+
 	/** Activates a tenant that was waiting for verification. A suspended tenant stays suspended. */
 	public void activateIfPending() {
 		if (this.status == TenantStatus.PENDING) {
