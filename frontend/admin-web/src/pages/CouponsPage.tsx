@@ -33,8 +33,15 @@ export function CouponsPage() {
   const [editing, setEditing] = useState<Coupon | undefined>()
   const [deleting, setDeleting] = useState<Coupon | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
+  const [error, setError] = useState('')
 
-  const load = () => listCoupons().then((list) => setCoupons([...list]))
+  const load = () =>
+    listCoupons()
+      .then((list) => {
+        setCoupons(list)
+        setError('')
+      })
+      .catch((failure: Error) => setError(failure.message))
 
   useEffect(() => {
     load()
@@ -73,8 +80,12 @@ export function CouponsPage() {
   }
 
   const togglePaused = async (coupon: Coupon) => {
-    await setCouponPaused(coupon.id, !coupon.paused)
-    await load()
+    try {
+      await setCouponPaused(coupon.id, !coupon.paused)
+      await load()
+    } catch (failure) {
+      setError((failure as Error).message)
+    }
   }
 
   const confirmDelete = async (coupon: Coupon) => {
@@ -196,6 +207,12 @@ export function CouponsPage() {
         }
       />
 
+      {error && (
+        <p role="alert" className="text-sm leading-5 text-danger-fg">
+          {error}
+        </p>
+      )}
+
       <div className="grid grid-cols-3 items-start gap-4">
         <KpiCard label="Active coupons" value={String(counts.Active)} icon={TagIcon} />
         <KpiCard label="Times used" value={String(totals.count)} icon={UsersRound} />
@@ -228,7 +245,9 @@ export function CouponsPage() {
           empty={
             <p className="px-4 py-10 text-center text-sm leading-5 text-content-secondary">
               {coupons === null
-                ? 'Loading coupons…'
+                ? error
+                  ? 'Coupons could not be loaded.'
+                  : 'Loading coupons…'
                 : coupons.length === 0
                   ? 'No coupons yet. Create the first one.'
                   : 'No coupons match this search.'}
