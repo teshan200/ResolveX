@@ -9,6 +9,10 @@ import java.util.UUID;
  */
 public record Caller(String subject, String email, String name, UUID tenantId, String role, boolean enabled) {
 
+	public boolean isSuperAdmin() {
+		return this.enabled && "SUPER_ADMIN".equals(this.role);
+	}
+
 	public boolean isTenantAdmin() {
 		return this.enabled && this.tenantId != null && "TENANT_ADMIN".equals(this.role);
 	}

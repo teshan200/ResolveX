@@ -80,6 +80,20 @@ public class Tenant {
 		return this.termsAcceptedAt;
 	}
 
+	/** Locks every user of the company out until it is reactivated. */
+	public void suspend() {
+		this.status = TenantStatus.SUSPENDED;
+	}
+
+	public void reactivate() {
+		this.status = TenantStatus.ACTIVE;
+	}
+
+	/** Removes the company without erasing it: nobody can sign in, and its emails stay taken. */
+	public void delete() {
+		this.status = TenantStatus.DELETED;
+	}
+
 	/** Activates a tenant that was waiting for verification. A suspended tenant stays suspended. */
 	public void activateIfPending() {
 		if (this.status == TenantStatus.PENDING) {

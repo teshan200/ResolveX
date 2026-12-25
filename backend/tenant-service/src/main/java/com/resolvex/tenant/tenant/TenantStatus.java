@@ -4,6 +4,7 @@ public enum TenantStatus {
 
 	PENDING,
 	ACTIVE,
-	SUSPENDED
+	SUSPENDED,
+	DELETED
 
 }

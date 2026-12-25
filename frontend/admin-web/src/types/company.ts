@@ -17,8 +17,6 @@ export interface Company {
   tenantId: string
   name: string
   initials: string
-  domain: string
-  city: string
   // Null while the company has not picked a plan yet.
   plan: string | null
   planTone: TagTone
@@ -29,6 +27,12 @@ export interface Company {
   planPrice: number | null
   lastActivity: string
   admin: TenantAdmin
+}
+
+export interface CompanyQuery {
+  search: string
+  filter: CompanyFilter
+  page: number
 }
 
 export interface CompanyList {
@@ -43,6 +47,8 @@ export interface CompanyDetail extends Company {
   planCapacity: number
   tickets30d: string
   slaBreach: string
+  // True while PayHere still charges every month; such a company cannot be deleted.
+  charging: boolean
   // Present while a payment has failed.
   invoice?: {
     failedOn: string
@@ -51,6 +57,7 @@ export interface CompanyDetail extends Company {
     retries: string
     reason: string
     emailsSent: number
+    graceExtraDays: number
   }
 }
 

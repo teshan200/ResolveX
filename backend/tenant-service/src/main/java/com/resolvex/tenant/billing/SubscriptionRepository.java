@@ -11,6 +11,8 @@ public interface SubscriptionRepository extends JpaRepository<Subscription, UUID
 
 	Optional<Subscription> findByTenantId(UUID tenantId);
 
+	List<Subscription> findByTenantIdIn(java.util.Collection<UUID> tenantIds);
+
 	List<Subscription> findByStatusAndTrialReminderSentAtIsNullAndTrialEndsAtBetween(SubscriptionStatus status,
 			Instant from, Instant to);
 

@@ -13,8 +13,8 @@ import com.resolvex.org.identity.TenantServiceClient;
 
 /**
  * Turns a verified token into our view of the caller. The token only proves who the person is. Their tenant and
- * role come from tenant-service, never from the token or the request. Only an active tenant administrator, branch
- * manager or staff member of an active (email-verified) tenant gets a role, so everyone else is refused with 403.
+ * role come from tenant-service, never from the token or the request. Only an active super admin, tenant administrator,
+ * branch manager or staff member of an active (email-verified) tenant gets a role, so everyone else is refused with 403.
  */
 @Component
 public class CallerJwtConverter implements Converter<Jwt, AbstractAuthenticationToken> {
@@ -28,7 +28,9 @@ public class CallerJwtConverter implements Converter<Jwt, AbstractAuthentication
 	@Override
 	public AbstractAuthenticationToken convert(Jwt jwt) {
 		Caller caller = this.tenantService.whoIs(jwt.getSubject(), jwt.getTokenValue());
-		List<SimpleGrantedAuthority> authorities = caller.isTenantAdmin()
+		List<SimpleGrantedAuthority> authorities = caller.isSuperAdmin()
+				? List.of(new SimpleGrantedAuthority("ROLE_SUPER_ADMIN"))
+				: caller.isTenantAdmin()
 				? List.of(new SimpleGrantedAuthority("ROLE_TENANT_ADMIN"))
 				: caller.isBranchManager() ? List.of(new SimpleGrantedAuthority("ROLE_BRANCH_MANAGER"))
 						: caller.isStaff() ? List.of(new SimpleGrantedAuthority("ROLE_STAFF")) : List.of();

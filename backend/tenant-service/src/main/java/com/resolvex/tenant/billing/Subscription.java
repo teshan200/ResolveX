@@ -50,6 +50,10 @@ public class Subscription {
 	@Column(name = "past_due_since")
 	private Instant pastDueSince;
 
+	/** Days a super admin added to the grace period of the current payment failure. */
+	@Column(name = "grace_extra_days", nullable = false)
+	private int graceExtraDays;
+
 	@Column(name = "trial_reminder_sent_at")
 	private Instant trialReminderSentAt;
 
@@ -96,6 +100,7 @@ public class Subscription {
 		this.payhereSubscriptionId = payhereSubscriptionId;
 		this.nextPaymentOn = nextPaymentOn;
 		this.pastDueSince = null;
+		this.graceExtraDays = 0;
 		this.paidUntil = now.atZone(ZoneOffset.UTC).plusMonths(1).toInstant();
 		this.updatedAt = now;
 	}
@@ -107,6 +112,15 @@ public class Subscription {
 		}
 		this.status = status;
 		this.updatedAt = now;
+	}
+
+	void extendGrace(int days, Instant now) {
+		this.graceExtraDays += days;
+		this.updatedAt = now;
+	}
+
+	int getGraceExtraDays() {
+		return this.graceExtraDays;
 	}
 
 	Plan getPlan() {
