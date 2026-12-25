@@ -1,9 +1,8 @@
-import { Download, MoreHorizontal } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
   Button,
   FilterChip,
-  IconButton,
   PageHeader,
   Pagination,
   SearchField,
@@ -103,19 +102,6 @@ const columns: Column<Company>[] = [
       <span className="truncate text-[13px] leading-4.5 text-content-secondary">
         {company.lastActivity}
       </span>
-    ),
-  },
-  {
-    key: 'actions',
-    header: '',
-    width: 52,
-    render: (company) => (
-      <IconButton
-        icon={MoreHorizontal}
-        label={`More actions for ${company.name}`}
-        size="sm"
-        onClick={(event) => event.preventDefault()}
-      />
     ),
   },
 ]
