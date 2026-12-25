@@ -36,7 +36,8 @@ public record AccessDecision(Level level, String reason, Instant endsAt) {
 			}
 			case PAST_DUE -> {
 				Instant since = subscription.getPastDueSince();
-				Instant end = (since == null ? now : since).plus(PAYMENT_GRACE);
+				Instant end = (since == null ? now : since).plus(PAYMENT_GRACE)
+					.plus(Duration.ofDays(subscription.getGraceExtraDays()));
 				yield new AccessDecision(now.isBefore(end) ? Level.GRACE : Level.BLOCKED, "PAST_DUE", end);
 			}
 		};

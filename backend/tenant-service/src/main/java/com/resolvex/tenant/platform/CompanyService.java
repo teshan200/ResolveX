@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.resolvex.tenant.billing.GracePeriods;
 import com.resolvex.tenant.billing.SubscriptionSummaries;
 import com.resolvex.tenant.billing.SubscriptionSummary;
 import com.resolvex.tenant.common.ApiException;
@@ -46,14 +47,18 @@ class CompanyService {
 
 	private final Clock clock;
 
+	private final GracePeriods gracePeriods;
+
 	CompanyService(TenantRepository tenants, TenantUserRepository users, SubscriptionSummaries subscriptions,
-			AuditEntryRepository audit, SuspensionNoticeSender notices, Clock clock) {
+			AuditEntryRepository audit, SuspensionNoticeSender notices, Clock clock,
+			GracePeriods gracePeriods) {
 		this.tenants = tenants;
 		this.users = users;
 		this.subscriptions = subscriptions;
 		this.audit = audit;
 		this.notices = notices;
 		this.clock = clock;
+		this.gracePeriods = gracePeriods;
 	}
 
 	@Transactional(readOnly = true)
@@ -81,7 +86,7 @@ class CompanyService {
 			throw ApiException.conflict("Only an active company can be suspended.", "status");
 		}
 		tenant.suspend();
-		record(actorEmail, AuditAction.SUSPEND, id, reason);
+		record(actorEmail, AuditAction.SUSPEND, id, reason, null);
 		return views(List.of(tenant)).get(0);
 	}
 
@@ -92,7 +97,18 @@ class CompanyService {
 			throw ApiException.conflict("Only a suspended company can be reactivated.", "status");
 		}
 		tenant.reactivate();
-		record(actorEmail, AuditAction.REACTIVATE, id, reason);
+		record(actorEmail, AuditAction.REACTIVATE, id, reason, null);
+		return views(List.of(tenant)).get(0);
+	}
+
+	@Transactional
+	CompanyView extendGrace(UUID id, String actorEmail, int days, String reason) {
+		Tenant tenant = customer(id);
+		if (views(List.of(tenant)).get(0).status() != CompanyStatus.PAST_DUE) {
+			throw ApiException.conflict("Only a company with a failed payment can get more time.", "status");
+		}
+		int total = this.gracePeriods.extend(id, days);
+		record(actorEmail, AuditAction.EXTEND_GRACE, id, reason, days + " days added, " + total + " in total");
 		return views(List.of(tenant)).get(0);
 	}
 
@@ -115,8 +131,8 @@ class CompanyService {
 			.orElseThrow(() -> ApiException.notFound("Company not found."));
 	}
 
-	private void record(String actorEmail, AuditAction action, UUID companyId, String reason) {
-		this.audit.save(new AuditEntry(actorEmail, action, companyId, reason, null, this.clock.instant()));
+	private void record(String actorEmail, AuditAction action, UUID companyId, String reason, String details) {
+		this.audit.save(new AuditEntry(actorEmail, action, companyId, reason, details, this.clock.instant()));
 	}
 
 	private List<CompanyView> views(List<Tenant> companies) {

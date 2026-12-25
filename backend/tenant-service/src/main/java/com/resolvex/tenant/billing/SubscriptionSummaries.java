@@ -35,7 +35,8 @@ public class SubscriptionSummaries {
 		return new SubscriptionSummary(subscription.getPlan().name(), subscription.getPlan().label(),
 				subscription.getOutlets(), subscription.getAmount(), subscription.getStatus().name(),
 				subscription.getTrialEndsAt(), pastDue ? subscription.getPastDueSince() : null,
-				pastDue ? AccessDecision.of(subscription, this.clock.instant()).endsAt() : null);
+				pastDue ? AccessDecision.of(subscription, this.clock.instant()).endsAt() : null,
+				subscription.getGraceExtraDays());
 	}
 
 }

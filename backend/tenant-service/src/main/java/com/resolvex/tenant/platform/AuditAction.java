@@ -3,6 +3,7 @@ package com.resolvex.tenant.platform;
 public enum AuditAction {
 
 	SUSPEND,
-	REACTIVATE
+	REACTIVATE,
+	EXTEND_GRACE
 
 }

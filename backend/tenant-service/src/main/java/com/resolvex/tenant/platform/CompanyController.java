@@ -3,6 +3,8 @@ package com.resolvex.tenant.platform;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -57,6 +59,15 @@ class CompanyController {
 	CompanyView reactivate(@PathVariable UUID id, @Valid @RequestBody ReactivateRequest request,
 			@AuthenticationPrincipal CurrentUser user) {
 		return this.companies.reactivate(id, user.email(), request.reason().strip());
+	}
+
+	@PostMapping("/{id}/extend-grace")
+	CompanyView extendGrace(@PathVariable UUID id, @Valid @RequestBody ExtendGraceRequest request,
+			@AuthenticationPrincipal CurrentUser user) {
+		return this.companies.extendGrace(id, user.email(), request.days(), request.reason().strip());
+	}
+
+	record ExtendGraceRequest(@Min(1) @Max(30) int days, @NotBlank @Size(max = 500) String reason) {
 	}
 
 	record SuspendRequest(@NotBlank @Size(max = 500) String reason, boolean notifyAdmins) {

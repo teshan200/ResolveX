@@ -58,6 +58,10 @@ public class AuditEntry {
 		return this.action;
 	}
 
+	String getDetails() {
+		return this.details;
+	}
+
 	String getReason() {
 		return this.reason;
 	}
