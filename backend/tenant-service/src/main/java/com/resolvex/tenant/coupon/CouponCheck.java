@@ -59,7 +59,20 @@ public class CouponCheck {
 					.divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP)
 				: BigDecimal.valueOf(coupon.getValue()).setScale(2);
 		discount = discount.min(monthlyPrice.subtract(SMALLEST_PAYMENT));
-		return new CouponQuote(coupon.getCode(), monthlyPrice, discount, monthlyPrice.subtract(discount));
+		return new CouponQuote(coupon.getId(), coupon.getCode(), monthlyPrice, discount, monthlyPrice.subtract(discount));
+	}
+
+	/**
+	 * Notes that a company paid with this coupon. The money has already been taken at the discounted price, so this
+	 * is recorded even if the coupon has changed since the checkout started.
+	 */
+	@Transactional
+	public void redeem(UUID couponId, UUID tenantId, String adminEmail, String planId, boolean paidBefore,
+			BigDecimal discount, String invoiceRef) {
+		if (!this.redemptions.existsByCouponIdAndTenantId(couponId, tenantId)) {
+			this.redemptions.save(new CouponRedemption(couponId, tenantId, adminEmail, planId,
+					paidBefore ? "EXISTING" : "NEW", discount, invoiceRef, this.clock.instant()));
+		}
 	}
 
 	private static ApiException refused(String reason) {

@@ -69,7 +69,7 @@ class BillingController {
 	BillingService.Checkout checkout(@AuthenticationPrincipal CurrentUser user,
 			@Valid @RequestBody CheckoutRequest request) {
 		return this.billing.checkout(user, plan(request.planId()), request.outlets(), request.address(),
-				request.city());
+				request.city(), request.couponCode());
 	}
 
 	@PostMapping(path = "/public/v1/payhere/notify", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
@@ -92,7 +92,8 @@ class BillingController {
 	record CheckoutRequest(@NotBlank @Pattern(regexp = "basic|pro|enterprise", message = "Unknown plan") String planId,
 			@Min(1) @Max(500) int outlets,
 			@NotBlank(message = "Enter your billing address") @Size(max = 200) String address,
-			@NotBlank(message = "Enter your city") @Size(max = 80) String city) {
+			@NotBlank(message = "Enter your city") @Size(max = 80) String city,
+			@Size(max = 40) String couponCode) {
 	}
 
 }

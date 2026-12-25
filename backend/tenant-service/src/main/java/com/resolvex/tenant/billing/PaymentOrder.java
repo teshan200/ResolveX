@@ -38,6 +38,18 @@ public class PaymentOrder {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	@Column(name = "coupon_id")
+	private UUID couponId;
+
+	@Column(name = "discount_amount", nullable = false, precision = 12, scale = 2)
+	private BigDecimal discount = BigDecimal.ZERO;
+
+	@Column(name = "coupon_email")
+	private String couponEmail;
+
+	@Column(name = "tenant_kind", length = 10)
+	private String tenantKind;
+
 	protected PaymentOrder() {
 	}
 
@@ -49,6 +61,29 @@ public class PaymentOrder {
 		this.amount = plan.monthlyPrice(outlets);
 		this.currency = currency;
 		this.createdAt = now;
+	}
+
+	void discount(UUID couponId, BigDecimal discount, String adminEmail, boolean paidBefore) {
+		this.couponId = couponId;
+		this.discount = discount;
+		this.couponEmail = adminEmail;
+		this.tenantKind = paidBefore ? "EXISTING" : "NEW";
+	}
+
+	UUID getCouponId() {
+		return this.couponId;
+	}
+
+	BigDecimal getDiscount() {
+		return this.discount;
+	}
+
+	String getCouponEmail() {
+		return this.couponEmail;
+	}
+
+	boolean wasPaidBefore() {
+		return "EXISTING".equals(this.tenantKind);
 	}
 
 	UUID getId() {

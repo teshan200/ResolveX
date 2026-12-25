@@ -110,10 +110,11 @@ public class BillingService {
 	public CouponQuote quote(CurrentUser user, Plan plan, int outlets, String code) {
 		checkFits(plan, outlets);
 		checkNotPaying(user);
-		boolean paidBefore = this.payments.findForTenant(user.tenantId())
-			.stream()
-			.anyMatch((payment) -> payment.getStatusCode() == 2);
-		return this.coupons.quote(code, user.tenantId(), plan.monthlyPrice(outlets), paidBefore);
+		return this.coupons.quote(code, user.tenantId(), plan.monthlyPrice(outlets), paidBefore(user.tenantId()));
+	}
+
+	private boolean paidBefore(UUID tenantId) {
+		return this.payments.findForTenant(tenantId).stream().anyMatch((payment) -> payment.getStatusCode() == 2);
 	}
 
 	private void checkNotPaying(CurrentUser user) {
@@ -165,7 +166,8 @@ public class BillingService {
 
 	/** The fields the browser posts to PayHere's checkout page, where the card details are typed. */
 	@Transactional
-	public Checkout checkout(CurrentUser user, Plan plan, int outlets, String address, String city) {
+	public Checkout checkout(CurrentUser user, Plan plan, int outlets, String address, String city,
+			String couponCode) {
 		checkFits(plan, outlets);
 		if (!this.payHere.configured()) {
 			throw ApiException.serviceUnavailable("Online payment is not set up yet.");
@@ -173,11 +175,19 @@ public class BillingService {
 		checkNotPaying(user);
 		TenantUser admin = this.users.findByAsgardeoSub(user.subject())
 			.orElseThrow(() -> ApiException.notFound("Account not found"));
-		PaymentOrder order = this.orders
-			.saveAndFlush(new PaymentOrder(user.tenantId(), plan, outlets, CURRENCY, this.clock.instant()));
+		PaymentOrder order = new PaymentOrder(user.tenantId(), plan, outlets, CURRENCY, this.clock.instant());
+		CouponQuote quote = null;
+		if (couponCode != null && !couponCode.isBlank()) {
+			boolean paidBefore = paidBefore(user.tenantId());
+			quote = this.coupons.quote(couponCode, user.tenantId(), order.getAmount(), paidBefore);
+			order.discount(quote.couponId(), quote.discount(), admin.getEmail(), paidBefore);
+		}
+		order = this.orders.saveAndFlush(order);
 
 		String orderId = order.getId().toString();
 		String amount = order.getAmount().toPlainString();
+		// PayHere signs what it charges first: the price less the coupon.
+		String firstPayment = (quote == null) ? amount : quote.firstPayment().toPlainString();
 		String base = this.web.frontendBaseUrl().replaceAll("/+$", "");
 		String name = admin.getFullName().trim();
 		int space = name.indexOf(' ');
@@ -193,6 +203,9 @@ public class BillingService {
 		fields.put("recurrence", "1 Month");
 		fields.put("duration", "Forever");
 		fields.put("amount", amount);
+		if (quote != null) {
+			fields.put("startup_fee", quote.discount().negate().toPlainString());
+		}
 		fields.put("first_name", space < 0 ? name : name.substring(0, space));
 		fields.put("last_name", space < 0 ? name : name.substring(space + 1));
 		fields.put("email", admin.getEmail());
@@ -200,7 +213,7 @@ public class BillingService {
 		fields.put("address", address.trim());
 		fields.put("city", city.trim());
 		fields.put("country", "Sri Lanka");
-		fields.put("hash", PayHereSignature.checkout(this.payHere.merchantId(), orderId, amount, CURRENCY,
+		fields.put("hash", PayHereSignature.checkout(this.payHere.merchantId(), orderId, firstPayment, CURRENCY,
 				this.payHere.merchantSecret()));
 		return new Checkout(this.payHere.checkoutUrl(), fields);
 	}
@@ -234,24 +247,53 @@ public class BillingService {
 		catch (IllegalArgumentException ex) {
 			throw ApiException.badRequest("Malformed notification", Map.of());
 		}
-		if (paid.compareTo(order.getAmount()) != 0 || !currency.equals(order.getCurrency())) {
+		String paymentId = params.getOrDefault("payment_id", "");
+		String messageType = params.get("message_type");
+		// PayHere may send the same notification again.
+		if (!paymentId.isBlank() && this.payments.existsByPayherePaymentIdAndStatusCode(paymentId, status)) {
+			return;
+		}
+		// The coupon comes off the first payment only; every later month costs the full price.
+		boolean later = (messageType != null && messageType.startsWith("RECURRING_"))
+				|| this.payments.existsByOrderIdAndStatusCode(order.getId(), 2);
+		BigDecimal expected = later ? order.getAmount() : order.getAmount().subtract(order.getDiscount());
+		boolean short_ = later && status == 2 && paid.compareTo(order.getAmount()) < 0;
+		if (!currency.equals(order.getCurrency()) || (paid.compareTo(expected) != 0 && !short_)) {
 			log.warn("PayHere notification for order {} does not match the amount we asked for", orderId);
 			throw ApiException.badRequest("Amount does not match the order", Map.of());
 		}
 
-		String paymentId = params.getOrDefault("payment_id", "");
-		String messageType = params.get("message_type");
 		if (!paymentId.isBlank()) {
-			// PayHere may send the same notification again.
-			if (this.payments.existsByPayherePaymentIdAndStatusCode(paymentId, status)) {
-				return;
-			}
 			Payment payment = new Payment(order.getId(), paymentId, status, messageType, paid, currency,
 					this.clock.instant());
 			payment.paidWith(params.get("method"), params.get("card_no"), params.get("card_expiry"));
 			this.payments.save(payment);
 		}
+		if (short_) {
+			underpaid(order, params.get("subscription_id"));
+			return;
+		}
+		if (status == 2 && !later && order.getCouponId() != null) {
+			this.coupons.redeem(order.getCouponId(), order.getTenantId(), order.getCouponEmail(),
+					order.getPlan().name().toLowerCase(Locale.ROOT), order.wasPaidBefore(), order.getDiscount(),
+					paymentId.isBlank() ? orderId : paymentId);
+		}
 		apply(order, status, messageType, params.get("subscription_id"), params.get("item_rec_date_next"));
+	}
+
+	/**
+	 * A monthly charge below the price. PayHere's signature only covers the first payment, so someone can lower the
+	 * monthly amount in their browser before paying. Such a subscription is ended.
+	 */
+	private void underpaid(PaymentOrder order, String payhereId) {
+		log.error("Company {} paid less than the monthly price on PayHere subscription {}", order.getTenantId(),
+				payhereId);
+		this.subscriptions.findByTenantId(order.getTenantId())
+			.filter((found) -> payhereId != null && payhereId.equals(found.getPayhereSubscriptionId()))
+			.ifPresent((found) -> {
+				found.revoke(this.clock.instant());
+				cancelReplaced(payhereId);
+			});
 	}
 
 	private void apply(PaymentOrder order, int status, String messageType, String payhereId, String nextDate) {
