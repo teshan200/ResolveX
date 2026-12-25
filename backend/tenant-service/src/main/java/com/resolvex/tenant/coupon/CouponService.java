@@ -59,16 +59,15 @@ class CouponService {
 		return view(save(new Coupon(details, this.clock.instant())));
 	}
 
-	/** After the first use, what the company was promised (code, discount, audience) can no longer change. */
+	/** After the first use, what the company was promised (code, discount) can no longer change. */
 	@Transactional
 	public CouponView update(UUID id, CouponDetails details) {
 		Coupon coupon = find(id);
 		check(details, coupon);
 		int used = view(coupon).redemptions().size();
 		if (used > 0 && (!coupon.getCode().equals(details.code())
-				|| coupon.getDiscountType() != details.discountType() || coupon.getValue() != details.value()
-				|| coupon.getAudience() != details.audience())) {
-			throw ApiException.conflict("This coupon has been used, so its code, discount and audience are locked.",
+				|| coupon.getDiscountType() != details.discountType() || coupon.getValue() != details.value())) {
+			throw ApiException.conflict("This coupon has been used, so its code and discount are locked.",
 					"code");
 		}
 		if (details.maxTenants() != null && details.maxTenants() < used) {
@@ -145,7 +144,7 @@ class CouponService {
 							Collectors.toList())));
 		return found.stream()
 			.map((coupon) -> new CouponView(coupon.getId(), coupon.getCode(), coupon.getDescription(),
-					coupon.getDiscountType(), coupon.getValue(), coupon.getAudience(), coupon.getExpiresOn(),
+					coupon.getDiscountType(), coupon.getValue(), coupon.getExpiresOn(),
 					coupon.getMaxTenants(), coupon.isPaused(), coupon.getCreatedAt(),
 					byCoupon.getOrDefault(coupon.getId(), List.of())))
 			.toList();

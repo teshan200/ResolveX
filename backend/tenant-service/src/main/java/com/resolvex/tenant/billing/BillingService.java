@@ -110,7 +110,7 @@ public class BillingService {
 	public CouponQuote quote(CurrentUser user, Plan plan, int outlets, String code) {
 		checkFits(plan, outlets);
 		checkNotPaying(user);
-		return this.coupons.quote(code, user.tenantId(), plan.monthlyPrice(outlets), paidBefore(user.tenantId()));
+		return this.coupons.quote(code, user.tenantId(), plan.monthlyPrice(outlets));
 	}
 
 	private boolean paidBefore(UUID tenantId) {
@@ -178,9 +178,8 @@ public class BillingService {
 		PaymentOrder order = new PaymentOrder(user.tenantId(), plan, outlets, CURRENCY, this.clock.instant());
 		CouponQuote quote = null;
 		if (couponCode != null && !couponCode.isBlank()) {
-			boolean paidBefore = paidBefore(user.tenantId());
-			quote = this.coupons.quote(couponCode, user.tenantId(), order.getAmount(), paidBefore);
-			order.discount(quote.couponId(), quote.discount(), admin.getEmail(), paidBefore);
+			quote = this.coupons.quote(couponCode, user.tenantId(), order.getAmount());
+			order.discount(quote.couponId(), quote.discount(), admin.getEmail(), paidBefore(user.tenantId()));
 		}
 		order = this.orders.saveAndFlush(order);
 

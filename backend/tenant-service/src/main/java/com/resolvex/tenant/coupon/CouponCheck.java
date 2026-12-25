@@ -33,7 +33,7 @@ public class CouponCheck {
 	}
 
 	@Transactional(readOnly = true)
-	public CouponQuote quote(String code, UUID tenantId, BigDecimal monthlyPrice, boolean paidBefore) {
+	public CouponQuote quote(String code, UUID tenantId, BigDecimal monthlyPrice) {
 		Coupon coupon = this.coupons.findByCodeAndDeletedAtIsNull(code.strip().toUpperCase(Locale.ROOT))
 			.filter((found) -> !found.isPaused())
 			.orElseThrow(() -> refused("This code is not valid."));
@@ -47,12 +47,6 @@ public class CouponCheck {
 		if (coupon.getMaxTenants() != null
 				&& this.redemptions.countByCouponId(coupon.getId()) >= coupon.getMaxTenants()) {
 			throw refused("This code has reached its limit.");
-		}
-		if (coupon.getAudience() == CouponAudience.NEW && paidBefore) {
-			throw refused("This code is only for new customers.");
-		}
-		if (coupon.getAudience() == CouponAudience.EXISTING && !paidBefore) {
-			throw refused("This code is only for returning customers.");
 		}
 		BigDecimal discount = (coupon.getDiscountType() == DiscountType.PERCENT)
 				? monthlyPrice.multiply(BigDecimal.valueOf(coupon.getValue()))

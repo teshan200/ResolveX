@@ -32,10 +32,6 @@ public class Coupon {
 	@Column(name = "discount_value", nullable = false)
 	private int value;
 
-	@Enumerated(EnumType.STRING)
-	@Column(nullable = false, length = 10)
-	private CouponAudience audience;
-
 	@Column(name = "expires_on")
 	private LocalDate expiresOn;
 
@@ -68,7 +64,6 @@ public class Coupon {
 		this.description = details.description();
 		this.discountType = details.discountType();
 		this.value = details.value();
-		this.audience = details.audience();
 		this.expiresOn = details.expiresOn();
 		this.maxTenants = details.maxTenants();
 		this.updatedAt = now;
@@ -102,10 +97,6 @@ public class Coupon {
 
 	int getValue() {
 		return this.value;
-	}
-
-	CouponAudience getAudience() {
-		return this.audience;
 	}
 
 	LocalDate getExpiresOn() {

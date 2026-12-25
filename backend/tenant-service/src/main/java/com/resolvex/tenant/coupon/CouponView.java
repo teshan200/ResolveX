@@ -8,7 +8,7 @@ import java.util.UUID;
 
 /** A coupon with everyone who used it, newest first. */
 record CouponView(UUID id, String code, String description, DiscountType discountType, int value,
-		CouponAudience audience, LocalDate expiresOn, Integer maxTenants, boolean paused, Instant createdAt,
+		LocalDate expiresOn, Integer maxTenants, boolean paused, Instant createdAt,
 		List<Use> redemptions) {
 
 	record Use(UUID id, UUID companyId, String companyName, String adminEmail, String planId, String tenantKind,

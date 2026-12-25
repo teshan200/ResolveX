@@ -145,12 +145,9 @@ class CouponApiTests {
 		Tenant company = company("owner");
 		String id = JsonPath.read(create(this.marker, 100).andReturn().getResponse().getContentAsString(), "$.id");
 		quote("owner", this.marker).andExpect(jsonPath("$.firstPayment").value(100.00));
-		send("root", post(URL), body(this.marker + "R", 10).replace("\"ALL\"", "\"EXISTING\""));
 
 		quote("owner", "NOSUCHCODE").andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.errors.code").value("This code is not valid."));
-		quote("owner", this.marker + "R")
-			.andExpect(jsonPath("$.message").value("This code is only for returning customers."));
 		send("root", post(URL + "/" + id + "/pause"), null);
 		quote("owner", this.marker).andExpect(status().isBadRequest());
 		send("root", post(URL + "/" + id + "/resume"), null);
@@ -178,7 +175,7 @@ class CouponApiTests {
 
 	private static String body(String code, int percent) {
 		return """
-				{"code":"%s","description":"Offer","discountType":"PERCENT","value":%d,"audience":"ALL",\
+				{"code":"%s","description":"Offer","discountType":"PERCENT","value":%d,\
 				"expiresOn":null,"maxTenants":10}""".formatted(code, percent);
 	}
 

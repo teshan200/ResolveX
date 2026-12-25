@@ -1,11 +1,10 @@
-import type { Coupon, CouponAudience, CouponInput, DiscountType } from '../types/coupon'
+import type { Coupon, CouponInput, DiscountType } from '../types/coupon'
 import { API_BASE_URL, ApiError, authedJson } from './api'
 
 // Coupons live in tenant-service; only super admins may call these.
 const PATH = '/api/v1/platform/coupons'
 
 const DISCOUNTS = { PERCENT: 'Percent', FIXED: 'Fixed' } as const
-const AUDIENCES = { NEW: 'New tenants', EXISTING: 'Existing tenants', ALL: 'All tenants' } as const
 const PLANS: Record<string, string> = { basic: 'Basic', pro: 'Pro', enterprise: 'Enterprise' }
 
 interface ApiCoupon {
@@ -14,7 +13,6 @@ interface ApiCoupon {
   description: string
   discountType: keyof typeof DISCOUNTS
   value: number
-  audience: keyof typeof AUDIENCES
   expiresOn: string | null
   maxTenants: number | null
   paused: boolean
@@ -32,11 +30,10 @@ interface ApiCoupon {
   }[]
 }
 
-function toCoupon({ expiresOn, discountType, audience, redemptions, ...rest }: ApiCoupon): Coupon {
+function toCoupon({ expiresOn, discountType, redemptions, ...rest }: ApiCoupon): Coupon {
   return {
     ...rest,
     discountType: DISCOUNTS[discountType],
-    audience: AUDIENCES[audience],
     expiresAt: expiresOn,
     redemptions: redemptions.map(({ planId, tenantKind, ...use }) => ({
       ...use,
@@ -54,7 +51,6 @@ const toRequest = (input: CouponInput) => ({
   description: input.description,
   discountType: keyOf<keyof typeof DISCOUNTS, DiscountType>(DISCOUNTS, input.discountType),
   value: input.value,
-  audience: keyOf<keyof typeof AUDIENCES, CouponAudience>(AUDIENCES, input.audience),
   expiresOn: input.expiresAt,
   maxTenants: input.maxTenants,
 })

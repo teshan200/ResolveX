@@ -148,8 +148,8 @@ class BillingApiTests {
 	}
 
 	private String checkoutWithCoupon() throws Exception {
-		this.jdbc.update("insert into coupons (id, code, description, discount_type, discount_value, audience, "
-				+ "created_at, updated_at) values (?, 'TEST-BILLING', '', 'PERCENT', 20, 'ALL', now(), now())",
+		this.jdbc.update("insert into coupons (id, code, description, discount_type, discount_value, "
+				+ "created_at, updated_at) values (?, 'TEST-BILLING', '', 'PERCENT', 20, now(), now())",
 				UUID.randomUUID());
 		String answer = send("/api/v1/subscription/checkout",
 				"{\"planId\":\"pro\",\"outlets\":5,\"address\":\"1 Galle Road\",\"city\":\"Colombo\","

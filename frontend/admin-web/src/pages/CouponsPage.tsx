@@ -10,7 +10,6 @@ import {
   ProgressBar,
   SearchField,
   Table,
-  Tag,
 } from '../components/ui'
 import type { Column } from '../components/ui'
 import { CouponFormDrawer } from '../features/coupons/CouponFormDrawer'
@@ -122,16 +121,6 @@ export function CouponsPage() {
       header: 'Discount',
       width: 160,
       render: (coupon) => <span className="truncate text-sm leading-5 font-medium">{discountLabel(coupon)}</span>,
-    },
-    {
-      key: 'audience',
-      header: 'For',
-      width: 150,
-      render: (coupon) => (
-        <Tag tone={coupon.audience === 'New tenants' ? 'brand' : coupon.audience === 'Existing tenants' ? 'info' : 'neutral'}>
-          {coupon.audience}
-        </Tag>
-      ),
     },
     {
       key: 'used',

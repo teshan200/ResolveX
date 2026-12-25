@@ -76,13 +76,13 @@ class CouponController {
 			@NotBlank @Pattern(regexp = "\\s*[A-Za-z0-9-]{3,30}\\s*",
 					message = "Use 3 to 30 letters, numbers or hyphens") String code,
 			@Size(max = 200) String description, @NotNull DiscountType discountType,
-			@Min(1) @Max(1_000_000) int value, @NotNull CouponAudience audience, LocalDate expiresOn,
+			@Min(1) @Max(1_000_000) int value, LocalDate expiresOn,
 			@Min(1) Integer maxTenants) {
 
 		CouponDetails details() {
 			return new CouponDetails(this.code.strip().toUpperCase(Locale.ROOT),
 					this.description == null ? "" : this.description.strip(), this.discountType, this.value,
-					this.audience, this.expiresOn, this.maxTenants);
+					this.expiresOn, this.maxTenants);
 		}
 
 	}
