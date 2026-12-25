@@ -1,182 +1,99 @@
-import type { Coupon, CouponInput, CouponRedemption } from '../types/coupon'
+import type { Coupon, CouponInput, DiscountType } from '../types/coupon'
+import { API_BASE_URL, ApiError, authedJson } from './api'
 
-// Mock implementation. Replace the bodies with real calls when the backend is ready.
-// The list lives in memory, so create, edit, pause and delete work until the page is reloaded.
+// Coupons live in tenant-service; only super admins may call these.
+const PATH = '/api/v1/platform/coupons'
 
-function delay(ms = 300) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+const DISCOUNTS = { PERCENT: 'Percent', FIXED: 'Fixed' } as const
+const PLANS: Record<string, string> = { basic: 'Basic', pro: 'Pro', enterprise: 'Enterprise' }
+
+interface ApiCoupon {
+  id: string
+  code: string
+  description: string
+  discountType: keyof typeof DISCOUNTS
+  value: number
+  expiresOn: string | null
+  maxTenants: number | null
+  paused: boolean
+  createdAt: string
+  redemptions: {
+    id: string
+    companyId: string
+    companyName: string
+    adminEmail: string
+    planId: string
+    tenantKind: 'NEW' | 'EXISTING'
+    discountAmount: number
+    invoiceRef: string
+    usedAt: string
+  }[]
 }
 
-function redemption(
-  id: string,
-  companyId: string,
-  companyName: string,
-  adminEmail: string,
-  plan: string,
-  tenantKind: 'New' | 'Existing',
-  discountAmount: number,
-  usedAt: string,
-): CouponRedemption {
+function toCoupon({ expiresOn, discountType, redemptions, ...rest }: ApiCoupon): Coupon {
   return {
-    id,
-    companyId,
-    companyName,
-    adminEmail,
-    plan,
-    tenantKind,
-    discountAmount,
-    invoiceRef: `INV-${id.replace(/\D/g, '').padStart(5, '0')}`,
-    usedAt,
+    ...rest,
+    discountType: DISCOUNTS[discountType],
+    expiresAt: expiresOn,
+    redemptions: redemptions.map(({ planId, tenantKind, ...use }) => ({
+      ...use,
+      plan: PLANS[planId.toLowerCase()] ?? planId,
+      tenantKind: tenantKind === 'NEW' ? 'New' : 'Existing',
+    })),
   }
 }
 
-let coupons: Coupon[] = [
-  {
-    id: 'cp-1',
-    code: 'WELCOME20',
-    description: '20% off the first invoice for new companies',
-    discountType: 'Percent',
-    value: 20,
-    audience: 'New tenants',
-    expiresAt: '2027-03-31',
-    maxTenants: 100,
-    paused: false,
-    createdAt: '2026-11-02T10:15:00',
-    redemptions: [
-      redemption('r1', 'harbour-grill', 'Harbour Grill', 'sanjeewa@harbourgrill.lk', 'Pro', 'New', 6000, '2026-12-18T10:42:00'),
-      redemption('r2', 'urban-kottu', 'Urban Kottu Bar', 'kasun@urbankottu.lk', 'Basic', 'New', 2000, '2026-12-12T15:05:00'),
-      redemption('r3', 'ceylon-curry', 'Ceylon Curry Co.', 'ishara@ceyloncurry.lk', 'Basic', 'New', 2000, '2026-12-03T09:20:00'),
-    ],
-  },
-  {
-    id: 'cp-2',
-    code: 'LOYALTY-5000',
-    description: 'LKR 5,000 off the next invoice for companies that already pay',
-    discountType: 'Fixed',
-    value: 5000,
-    audience: 'Existing tenants',
-    expiresAt: null,
-    maxTenants: 25,
-    paused: false,
-    createdAt: '2026-11-20T08:30:00',
-    redemptions: [
-      redemption('r4', 'spice-garden', 'Spice Garden Holdings', 'marcus.vance@spicegarden.lk', 'Enterprise', 'Existing', 5000, '2026-12-15T11:30:00'),
-      redemption('r5', 'bistrogate', 'BistroGate Restaurant Group', 'ruwan@bistrogate.com', 'Enterprise', 'Existing', 5000, '2026-12-09T14:10:00'),
-    ],
-  },
-  {
-    id: 'cp-3',
-    code: 'EARLYBIRD',
-    description: 'Launch offer, 15% off',
-    discountType: 'Percent',
-    value: 15,
-    audience: 'All tenants',
-    expiresAt: '2026-11-30',
-    maxTenants: null,
-    paused: false,
-    createdAt: '2026-10-01T09:00:00',
-    redemptions: [
-      redemption('r6', 'harbour-grill', 'Harbour Grill', 'sanjeewa@harbourgrill.lk', 'Pro', 'New', 4500, '2026-10-22T16:45:00'),
-      redemption('r7', 'ceylon-curry', 'Ceylon Curry Co.', 'ishara@ceyloncurry.lk', 'Basic', 'New', 1500, '2026-10-14T10:00:00'),
-      redemption('r8', 'urban-kottu', 'Urban Kottu Bar', 'kasun@urbankottu.lk', 'Basic', 'New', 1500, '2026-11-05T12:20:00'),
-      redemption('r9', 'lotus-tea', 'Lotus Tea Rooms', 'tharushi@lotustea.lk', 'Basic', 'New', 1500, '2026-11-19T17:55:00'),
-    ],
-  },
-  {
-    id: 'cp-4',
-    code: 'NEWYEAR2027',
-    description: 'New year offer, 10% off for everyone',
-    discountType: 'Percent',
-    value: 10,
-    audience: 'All tenants',
-    expiresAt: '2027-01-15',
-    maxTenants: 50,
-    paused: true,
-    createdAt: '2026-12-10T13:00:00',
-    redemptions: [],
-  },
-  {
-    id: 'cp-5',
-    code: 'FIRST3',
-    description: 'First three companies get LKR 10,000 off',
-    discountType: 'Fixed',
-    value: 10000,
-    audience: 'New tenants',
-    expiresAt: null,
-    maxTenants: 3,
-    paused: false,
-    createdAt: '2026-09-20T09:00:00',
-    redemptions: [
-      redemption('r10', 'spice-garden', 'Spice Garden Holdings', 'marcus.vance@spicegarden.lk', 'Enterprise', 'New', 10000, '2026-09-28T10:10:00'),
-      redemption('r11', 'bistrogate', 'BistroGate Restaurant Group', 'ruwan@bistrogate.com', 'Enterprise', 'New', 10000, '2026-10-03T13:40:00'),
-      redemption('r12', 'harbour-grill', 'Harbour Grill', 'sanjeewa@harbourgrill.lk', 'Pro', 'New', 10000, '2026-10-09T09:25:00'),
-    ],
-  },
-]
+const keyOf = <K extends string, V>(map: Record<K, V>, value: V) =>
+  (Object.keys(map) as K[]).find((key) => map[key] === value) as K
+
+const toRequest = (input: CouponInput) => ({
+  code: input.code.trim().toUpperCase(),
+  description: input.description,
+  discountType: keyOf<keyof typeof DISCOUNTS, DiscountType>(DISCOUNTS, input.discountType),
+  value: input.value,
+  expiresOn: input.expiresAt,
+  maxTenants: input.maxTenants,
+})
+
+const call = <T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) =>
+  authedJson<T>(API_BASE_URL, method, path, body)
 
 export async function listCoupons(): Promise<Coupon[]> {
-  await delay()
-  return coupons
+  return (await call<ApiCoupon[]>('GET', PATH)).map(toCoupon)
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export async function getCoupon(id: string): Promise<Coupon | undefined> {
-  await delay()
-  return coupons.find((coupon) => coupon.id === id)
-}
-
-const normalise = (code: string) => code.trim().toUpperCase()
-
-// The code must be unique. When editing, the coupon's own code does not count.
-export async function isCodeTaken(code: string, exceptId?: string): Promise<boolean> {
-  await delay(150)
-  return coupons.some((coupon) => coupon.id !== exceptId && coupon.code === normalise(code))
+  if (!UUID.test(id)) return undefined
+  try {
+    return toCoupon(await call<ApiCoupon>('GET', `${PATH}/${id}`))
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return undefined
+    throw error
+  }
 }
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
-// A readable random code, e.g. "RX-7K9Q2M". The real code will be generated by the server.
+// A readable random code, e.g. "RX-7K9Q2M". The server refuses it if it is already taken.
 export function generateCouponCode(): string {
   const values = crypto.getRandomValues(new Uint8Array(6))
   return `RX-${Array.from(values, (value) => ALPHABET[value % ALPHABET.length]).join('')}`
 }
 
 export async function createCoupon(input: CouponInput): Promise<Coupon> {
-  await delay()
-  const coupon: Coupon = {
-    ...input,
-    code: normalise(input.code),
-    id: `cp-${Date.now()}`,
-    paused: false,
-    createdAt: new Date().toISOString().slice(0, 19),
-    redemptions: [],
-  }
-  coupons = [coupon, ...coupons]
-  return coupon
+  return toCoupon(await call<ApiCoupon>('POST', PATH, toRequest(input)))
 }
 
-export async function updateCoupon(id: string, input: CouponInput): Promise<Coupon | undefined> {
-  await delay()
-  let updated: Coupon | undefined
-  coupons = coupons.map((coupon) => {
-    if (coupon.id !== id) return coupon
-    updated = { ...coupon, ...input, code: normalise(input.code) }
-    return updated
-  })
-  return updated
+export async function updateCoupon(id: string, input: CouponInput): Promise<Coupon> {
+  return toCoupon(await call<ApiCoupon>('PUT', `${PATH}/${id}`, toRequest(input)))
 }
 
-export async function setCouponPaused(id: string, paused: boolean): Promise<Coupon | undefined> {
-  await delay(200)
-  let updated: Coupon | undefined
-  coupons = coupons.map((coupon) => {
-    if (coupon.id !== id) return coupon
-    updated = { ...coupon, paused }
-    return updated
-  })
-  return updated
+export async function setCouponPaused(id: string, paused: boolean): Promise<Coupon> {
+  return toCoupon(await call<ApiCoupon>('POST', `${PATH}/${id}/${paused ? 'pause' : 'resume'}`))
 }
 
 export async function deleteCoupon(id: string): Promise<void> {
-  await delay(250)
-  coupons = coupons.filter((coupon) => coupon.id !== id)
+  await call<void>('DELETE', `${PATH}/${id}`)
 }

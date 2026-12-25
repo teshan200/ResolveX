@@ -61,6 +61,9 @@ class BillingApiTests {
 
 	private UUID tenantId;
 
+	@Autowired
+	private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
 	@BeforeEach
 	void aCompanyAdmin() {
 		this.tenantId = this.tenants
@@ -113,6 +116,68 @@ class BillingApiTests {
 		notify(id, "30000.00", "2", sign(id, "30000.00", "2")).andExpect(status().isOk());
 		notify(id, "30000.00", "2", sign(id, "30000.00", "2")).andExpect(status().isOk());
 		current().andExpect(jsonPath("$.status").value("ACTIVE")).andExpect(jsonPath("$.planId").value("pro"));
+	}
+
+	@Test
+	void aCouponComesOffTheFirstPaymentOnly() throws Exception {
+		String orderId = checkoutWithCoupon();
+
+		notify(orderId, "30000.00", "2", sign(orderId, "30000.00", "2")).andExpect(status().isBadRequest());
+		notify(orderId, "24000.00", "2", sign(orderId, "24000.00", "2")).andExpect(status().isOk());
+		notify(orderId, "24000.00", "2", sign(orderId, "24000.00", "2")).andExpect(status().isOk());
+		current().andExpect(jsonPath("$.status").value("ACTIVE")).andExpect(jsonPath("$.amount").value(30000.0));
+		assertThat(this.jdbc.queryForObject("select count(*) from coupon_redemptions where tenant_id = ?",
+				Integer.class, this.tenantId)).isEqualTo(1);
+
+		notify(orderId, "pay-2", "30000.00").andExpect(status().isOk());
+		current().andExpect(jsonPath("$.status").value("ACTIVE"));
+		send("/api/v1/subscription/coupon", "{\"planId\":\"pro\",\"outlets\":5,\"code\":\"TEST-BILLING\"}")
+			.andExpect(status().isConflict());
+	}
+
+	@Test
+	void aLowerMonthlyPaymentEndsTheSubscription() throws Exception {
+		String orderId = checkoutWithCoupon();
+		notify(orderId, "24000.00", "2", sign(orderId, "24000.00", "2")).andExpect(status().isOk());
+
+		notify(orderId, "pay-2", "100.00").andExpect(status().isOk());
+
+		current().andExpect(jsonPath("$.status").value("CANCELLED"));
+		this.mockMvc.perform(get("/api/v1/subscription/access").header("Authorization", "Bearer tok"))
+			.andExpect(jsonPath("$.level").value("BLOCKED"));
+	}
+
+	private String checkoutWithCoupon() throws Exception {
+		this.jdbc.update("insert into coupons (id, code, description, discount_type, discount_value, "
+				+ "created_at, updated_at) values (?, 'TEST-BILLING', '', 'PERCENT', 20, now(), now())",
+				UUID.randomUUID());
+		String answer = send("/api/v1/subscription/checkout",
+				"{\"planId\":\"pro\",\"outlets\":5,\"address\":\"1 Galle Road\",\"city\":\"Colombo\","
+						+ "\"couponCode\":\"test-billing\"}")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.fields.amount").value("30000.00"))
+			.andExpect(jsonPath("$.fields.startup_fee").value("-6000.00"))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		String orderId = com.jayway.jsonpath.JsonPath.read(answer, "$.fields.order_id");
+		String hash = com.jayway.jsonpath.JsonPath.read(answer, "$.fields.hash");
+		assertThat(hash).isEqualTo(PayHereSignature.checkout(MERCHANT, orderId, "24000.00", "LKR", SECRET));
+		return orderId;
+	}
+
+	/** A later monthly charge. */
+	private ResultActions notify(String orderId, String paymentId, String amount) throws Exception {
+		return this.mockMvc.perform(post("/public/v1/payhere/notify").contentType(MediaType.APPLICATION_FORM_URLENCODED)
+			.param("merchant_id", MERCHANT)
+			.param("order_id", orderId)
+			.param("payment_id", paymentId)
+			.param("subscription_id", "sub-1")
+			.param("message_type", "RECURRING_INSTALLMENT_SUCCESS")
+			.param("payhere_amount", amount)
+			.param("payhere_currency", "LKR")
+			.param("status_code", "2")
+			.param("md5sig", sign(orderId, amount, "2")));
 	}
 
 	@Test

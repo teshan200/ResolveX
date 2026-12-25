@@ -1,7 +1,5 @@
 export type DiscountType = 'Percent' | 'Fixed'
 
-// Who may use the coupon: companies signing up now, companies that already pay, or both.
-export type CouponAudience = 'New tenants' | 'Existing tenants' | 'All tenants'
 
 export type CouponStatus = 'Active' | 'Paused' | 'Expired' | 'Used up'
 
@@ -27,7 +25,6 @@ export interface Coupon {
   discountType: DiscountType
   // A percentage (1 to 100) or an LKR amount.
   value: number
-  audience: CouponAudience
   // Optional: ISO date. Null means it never expires.
   expiresAt: string | null
   // Optional: how many tenants may use it. Null means no limit.
@@ -43,7 +40,6 @@ export interface CouponInput {
   description: string
   discountType: DiscountType
   value: number
-  audience: CouponAudience
   expiresAt: string | null
   maxTenants: number | null
 }

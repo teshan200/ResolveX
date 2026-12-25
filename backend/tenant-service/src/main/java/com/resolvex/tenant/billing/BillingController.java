@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.resolvex.tenant.coupon.CouponQuote;
 import com.resolvex.tenant.security.CurrentUser;
 
 @RestController
@@ -53,6 +54,11 @@ class BillingController {
 		return this.billing.cancel(user);
 	}
 
+	@PostMapping("/api/v1/subscription/coupon")
+	CouponQuote coupon(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody CouponRequest request) {
+		return this.billing.quote(user, plan(request.planId()), request.outlets(), request.code());
+	}
+
 	@PostMapping("/api/v1/subscription/trial")
 	BillingService.SubscriptionView startTrial(@AuthenticationPrincipal CurrentUser user,
 			@Valid @RequestBody TrialRequest request) {
@@ -63,7 +69,7 @@ class BillingController {
 	BillingService.Checkout checkout(@AuthenticationPrincipal CurrentUser user,
 			@Valid @RequestBody CheckoutRequest request) {
 		return this.billing.checkout(user, plan(request.planId()), request.outlets(), request.address(),
-				request.city());
+				request.city(), request.couponCode());
 	}
 
 	@PostMapping(path = "/public/v1/payhere/notify", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
@@ -75,6 +81,10 @@ class BillingController {
 		return Plan.valueOf(id.toUpperCase(Locale.ROOT));
 	}
 
+	record CouponRequest(@NotBlank @Pattern(regexp = "basic|pro|enterprise", message = "Unknown plan") String planId,
+			@Min(1) @Max(500) int outlets, @NotBlank(message = "Enter a code") @Size(max = 40) String code) {
+	}
+
 	record TrialRequest(@NotBlank @Pattern(regexp = "basic|pro|enterprise", message = "Unknown plan") String planId,
 			@Min(1) @Max(500) int outlets) {
 	}
@@ -82,7 +92,8 @@ class BillingController {
 	record CheckoutRequest(@NotBlank @Pattern(regexp = "basic|pro|enterprise", message = "Unknown plan") String planId,
 			@Min(1) @Max(500) int outlets,
 			@NotBlank(message = "Enter your billing address") @Size(max = 200) String address,
-			@NotBlank(message = "Enter your city") @Size(max = 80) String city) {
+			@NotBlank(message = "Enter your city") @Size(max = 80) String city,
+			@Size(max = 40) String couponCode) {
 	}
 
 }

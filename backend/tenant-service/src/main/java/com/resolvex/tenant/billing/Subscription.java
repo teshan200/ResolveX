@@ -114,6 +114,13 @@ public class Subscription {
 		this.updatedAt = now;
 	}
 
+	/** Ends access now, including the rest of a month: the payment did not cover it. */
+	void revoke(Instant now) {
+		this.status = SubscriptionStatus.CANCELLED;
+		this.paidUntil = now;
+		this.updatedAt = now;
+	}
+
 	void extendGrace(int days, Instant now) {
 		this.graceExtraDays += days;
 		this.updatedAt = now;

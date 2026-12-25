@@ -11,13 +11,20 @@ interface DeleteCouponModalProps {
 
 export function DeleteCouponModal({ coupon, onClose, onConfirm }: DeleteCouponModalProps) {
   const [deleting, setDeleting] = useState(false)
+  const [failure, setFailure] = useState('')
   if (!coupon) return null
 
   const used = coupon.redemptions.length
   const handleDelete = async () => {
     setDeleting(true)
-    await onConfirm(coupon)
-    setDeleting(false)
+    setFailure('')
+    try {
+      await onConfirm(coupon)
+    } catch (error) {
+      setFailure((error as Error).message)
+    } finally {
+      setDeleting(false)
+    }
   }
 
   return (
@@ -43,6 +50,11 @@ export function DeleteCouponModal({ coupon, onClose, onConfirm }: DeleteCouponMo
           : ' Nobody has used it yet.'}{' '}
         This cannot be undone.
       </p>
+      {failure && (
+        <p role="alert" className="text-[13px] leading-4.5 text-danger-fg">
+          {failure}
+        </p>
+      )}
       <p className="text-[13px] leading-4.5 text-content-tertiary">
         To stop it for a while and use it again later, pause it instead.
       </p>

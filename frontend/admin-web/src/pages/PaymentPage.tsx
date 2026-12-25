@@ -5,6 +5,7 @@ import { PaymentForm } from '../features/payment/PaymentForm'
 import { OnboardingLayout } from '../layout/OnboardingLayout'
 import { getPlan } from '../services/planService'
 import { fetchSubscription } from '../services/subscriptionService'
+import type { CouponQuote } from '../services/subscriptionService'
 import type { PlanId } from '../types/plan'
 
 interface PaymentState {
@@ -16,6 +17,7 @@ export function PaymentPage() {
   const navigate = useNavigate()
   const state = useLocation().state as PaymentState | null
   const [trialAvailable, setTrialAvailable] = useState(false)
+  const [quote, setQuote] = useState<CouponQuote | null>(null)
 
   useEffect(() => {
     fetchSubscription()
@@ -45,10 +47,12 @@ export function PaymentPage() {
           planId={state.planId}
           outlets={state.outlets}
           trialAvailable={trialAvailable}
+          quote={quote}
+          onQuote={setQuote}
           onBack={() => navigate('/choose-plan')}
           onTrialStarted={() => navigate('/onboarding-success')}
         />
-        <OrderSummary plan={plan} outlets={state.outlets} trialAvailable={trialAvailable} />
+        <OrderSummary plan={plan} outlets={state.outlets} trialAvailable={trialAvailable} quote={quote} />
       </div>
     </OnboardingLayout>
   )

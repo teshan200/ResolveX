@@ -1,16 +1,9 @@
 import { Sparkles } from 'lucide-react'
 import { useState } from 'react'
-import { Button, Drawer, FilterChip, Input, Select, Toggle } from '../../components/ui'
-import { createCoupon, generateCouponCode, isCodeTaken, updateCoupon } from '../../services/couponService'
-import type { Coupon, CouponAudience, CouponInput, DiscountType } from '../../types/coupon'
-
-const AUDIENCES: CouponAudience[] = ['New tenants', 'Existing tenants', 'All tenants']
-
-const AUDIENCE_HELP: Record<CouponAudience, string> = {
-  'New tenants': 'Only companies that have never paid or used a trial can use it.',
-  'Existing tenants': 'Only companies that already have a paid plan can use it.',
-  'All tenants': 'Any company can use it.',
-}
+import { Button, Drawer, FilterChip, Input, Toggle } from '../../components/ui'
+import { ApiError } from '../../services/api'
+import { createCoupon, generateCouponCode, updateCoupon } from '../../services/couponService'
+import type { Coupon, CouponInput, DiscountType } from '../../types/coupon'
 
 const CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{2,18}[A-Z0-9]$/
 
@@ -31,7 +24,7 @@ export function CouponFormDrawer(props: CouponFormDrawerProps) {
 
 function CouponForm({ coupon, onClose, onSaved }: CouponFormDrawerProps) {
   const editing = Boolean(coupon)
-  // A code that customers already used must not change, or the history would no longer match.
+  // After the first use the code and discount are locked (the server refuses a change).
   const codeLocked = Boolean(coupon && coupon.redemptions.length > 0)
   const used = coupon?.redemptions.length ?? 0
 
@@ -39,21 +32,19 @@ function CouponForm({ coupon, onClose, onSaved }: CouponFormDrawerProps) {
   const [description, setDescription] = useState(coupon?.description ?? '')
   const [discountType, setDiscountType] = useState<DiscountType>(coupon?.discountType ?? 'Percent')
   const [value, setValue] = useState(coupon ? String(coupon.value) : '')
-  const [audience, setAudience] = useState<CouponAudience>(coupon?.audience ?? 'New tenants')
   const [hasExpiry, setHasExpiry] = useState(Boolean(coupon?.expiresAt))
   const [expiresAt, setExpiresAt] = useState(coupon?.expiresAt ?? '')
   const [hasLimit, setHasLimit] = useState(coupon?.maxTenants != null)
   const [maxTenants, setMaxTenants] = useState(coupon?.maxTenants != null ? String(coupon.maxTenants) : '')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
+  const [failure, setFailure] = useState('')
 
-  const validate = async () => {
+  const validate = () => {
     const found: Record<string, string> = {}
     const cleanCode = code.trim().toUpperCase()
     if (!CODE_PATTERN.test(cleanCode)) {
       found.code = 'Use 4 to 20 letters, numbers or dashes, and start and end with a letter or number.'
-    } else if (await isCodeTaken(cleanCode, coupon?.id)) {
-      found.code = 'This code is already used by another coupon.'
     }
     if (!description.trim()) found.description = 'Add a short description so you remember what it is for.'
 
@@ -62,6 +53,8 @@ function CouponForm({ coupon, onClose, onSaved }: CouponFormDrawerProps) {
       found.value = 'Enter a number greater than 0.'
     } else if (discountType === 'Percent' && (amount > 100 || !Number.isInteger(amount))) {
       found.value = 'Enter a whole percentage from 1 to 100.'
+    } else if (!Number.isInteger(amount)) {
+      found.value = 'Enter a whole number of rupees.'
     }
     if (hasExpiry) {
       if (!expiresAt) found.expiresAt = 'Pick the last day the coupon can be used.'
@@ -76,25 +69,29 @@ function CouponForm({ coupon, onClose, onSaved }: CouponFormDrawerProps) {
   }
 
   const handleSave = async () => {
-    setSaving(true)
-    const found = await validate()
+    setFailure('')
+    const found = validate()
     setErrors(found)
-    if (Object.keys(found).length > 0) {
-      setSaving(false)
-      return
-    }
+    if (Object.keys(found).length > 0) return
+    setSaving(true)
     const input: CouponInput = {
       code,
       description: description.trim(),
       discountType,
       value: Number(value),
-      audience,
       expiresAt: hasExpiry ? expiresAt : null,
       maxTenants: hasLimit ? Number(maxTenants) : null,
     }
-    const saved = coupon ? await updateCoupon(coupon.id, input) : await createCoupon(input)
-    setSaving(false)
-    if (saved) onSaved(saved)
+    try {
+      onSaved(coupon ? await updateCoupon(coupon.id, input) : await createCoupon(input))
+    } catch (error) {
+      const fields = error instanceof ApiError ? error.fieldErrors : {}
+      // The server calls the date expiresOn.
+      setErrors({ ...fields, expiresAt: fields.expiresOn })
+      if (Object.keys(fields).length === 0) setFailure((error as Error).message)
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -119,6 +116,11 @@ function CouponForm({ coupon, onClose, onSaved }: CouponFormDrawerProps) {
       }
     >
       <div className="flex flex-col gap-5">
+        {failure && (
+          <p role="alert" className="text-[13px] leading-4.5 text-danger-fg">
+            {failure}
+          </p>
+        )}
         <Input
           label="Coupon code"
           placeholder="e.g. WELCOME20"
@@ -128,7 +130,7 @@ function CouponForm({ coupon, onClose, onSaved }: CouponFormDrawerProps) {
           error={errors.code}
           helper={
             codeLocked
-              ? 'The code cannot change because companies have already used it.'
+              ? 'Code and discount are locked because companies have already used this coupon.'
               : 'Type your own code, or let ResolveX generate one.'
           }
           trailing={
@@ -160,12 +162,12 @@ function CouponForm({ coupon, onClose, onSaved }: CouponFormDrawerProps) {
             <FilterChip
               label="Percentage (%)"
               selected={discountType === 'Percent'}
-              onClick={() => setDiscountType('Percent')}
+              onClick={() => !codeLocked && setDiscountType('Percent')}
             />
             <FilterChip
               label="Fixed amount (LKR)"
               selected={discountType === 'Fixed'}
-              onClick={() => setDiscountType('Fixed')}
+              onClick={() => !codeLocked && setDiscountType('Fixed')}
             />
           </div>
         </div>
@@ -173,6 +175,7 @@ function CouponForm({ coupon, onClose, onSaved }: CouponFormDrawerProps) {
           label={discountType === 'Percent' ? 'Percentage off' : 'Amount off (LKR)'}
           type="number"
           min={1}
+          disabled={codeLocked}
           inputMode="numeric"
           placeholder={discountType === 'Percent' ? '20' : '5000'}
           value={value}
@@ -184,16 +187,6 @@ function CouponForm({ coupon, onClose, onSaved }: CouponFormDrawerProps) {
             </span>
           }
         />
-
-        <div className="flex flex-col gap-1.5">
-          <Select
-            label="Who can use it"
-            options={AUDIENCES}
-            value={audience}
-            onChange={(event) => setAudience(event.target.value as CouponAudience)}
-          />
-          <p className="text-xs leading-4 text-content-tertiary">{AUDIENCE_HELP[audience]}</p>
-        </div>
 
         <div className="flex flex-col gap-3 rounded-lg border border-line-subtle p-4">
           <Toggle checked={hasExpiry} onChange={setHasExpiry} label="Expires on a date" />

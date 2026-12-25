@@ -67,17 +67,20 @@ export function CouponDetailPage() {
   const [coupon, setCoupon] = useState<Coupon | null | undefined>()
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [error, setError] = useState('')
 
-  const load = () => getCoupon(couponId).then((result) => setCoupon(result ? { ...result } : null))
+  const load = () => getCoupon(couponId).then((result) => setCoupon(result ?? null))
 
   useEffect(() => {
-    getCoupon(couponId).then((result) => setCoupon(result ? { ...result } : null))
+    getCoupon(couponId)
+      .then((result) => setCoupon(result ?? null))
+      .catch((failure: Error) => setError(failure.message))
   }, [couponId])
 
   useBreadcrumb(coupon ? ['Coupons', coupon.code] : null)
 
   if (coupon === undefined) {
-    return <p className="text-sm leading-5 text-content-secondary">Loading coupon…</p>
+    return <p className="text-sm leading-5 text-content-secondary">{error || 'Loading coupon…'}</p>
   }
 
   if (coupon === null) {
@@ -100,8 +103,13 @@ export function CouponDetailPage() {
   const sorted = [...coupon.redemptions].sort((a, b) => b.usedAt.localeCompare(a.usedAt))
 
   const togglePaused = async () => {
-    await setCouponPaused(coupon.id, !coupon.paused)
-    await load()
+    try {
+      await setCouponPaused(coupon.id, !coupon.paused)
+      await load()
+      setError('')
+    } catch (failure) {
+      setError((failure as Error).message)
+    }
   }
 
   return (
@@ -138,6 +146,12 @@ export function CouponDetailPage() {
         </div>
       </div>
 
+      {error && (
+        <p role="alert" className="text-sm leading-5 text-danger-fg">
+          {error}
+        </p>
+      )}
+
       {status === 'Paused' && (
         <div
           role="status"
@@ -171,7 +185,6 @@ export function CouponDetailPage() {
         <dl className="grid grid-cols-2 gap-x-8 gap-y-4 md:grid-cols-4">
           {[
             ['Discount', discountLabel(coupon)],
-            ['Who can use it', coupon.audience],
             ['Expiry', coupon.expiresAt ? formatDate(coupon.expiresAt) : 'Never'],
             ['Tenant limit', coupon.maxTenants === null ? 'No limit' : `${used} of ${coupon.maxTenants} used`],
           ].map(([label, value]) => (
