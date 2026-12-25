@@ -30,6 +30,8 @@ public class SecurityConfig {
 			.sessionManagement((sessions) -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests((requests) -> requests
 				.requestMatchers("/actuator/health/**", "/actuator/health", "/actuator/info").permitAll()
+				// The platform team sees numbers about companies, never their branches themselves.
+				.requestMatchers("/api/v1/platform/**").hasRole("SUPER_ADMIN")
 				// A branch manager sees their own branch and its employees (the branch comes from who they are).
 				.requestMatchers("/api/v1/my-branch", "/api/v1/my-branch/**").hasRole("BRANCH_MANAGER")
 				// Staff read their own details and ask for their own break from the mobile app.
