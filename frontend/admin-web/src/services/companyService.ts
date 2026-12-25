@@ -1,19 +1,216 @@
+import type { TagTone } from '../components/ui'
+import { formatDate } from '../features/platform/format'
 import type {
   AdminUserList,
   Company,
   CompanyDetail,
   CompanyFilter,
   CompanyList,
+  CompanyQuery,
+  CompanyStatus,
   SuspendRequest,
 } from '../types/company'
+import { API_BASE_URL, ApiError, authedJson } from './api'
 
-// Mock implementation. Replace the bodies with real calls when the backend is ready.
+// Companies come from tenant-service (/api/v1/platform/companies). Some columns on these screens have no
+// source yet, so they are filled with sample values: see `sampleExtras`. The admin users list further down
+// is still sample data as a whole.
+
+const PATH = '/api/v1/platform/companies'
+const PAGE_SIZE = 10
+
+type ApiStatus = 'ACTIVE' | 'TRIAL' | 'PAST_DUE' | 'SUSPENDED' | 'PENDING'
+
+interface ApiCompany {
+  id: string
+  name: string
+  status: ApiStatus
+  createdAt: string
+  users: number
+  admin: { name: string; email: string } | null
+  subscription: {
+    planId: 'BASIC' | 'PRO' | 'ENTERPRISE'
+    planName: string
+    outlets: number
+    amount: number
+    status: 'TRIALING' | 'ACTIVE' | 'PAST_DUE' | 'CANCELLED'
+    pastDueSince: string | null
+    graceEndsAt: string | null
+    graceExtraDays: number
+    charging: boolean
+  } | null
+}
+
+interface ApiCompanyPage {
+  companies: ApiCompany[]
+  total: number
+  pageCount: number
+  counts: Record<'ALL' | ApiStatus, number>
+}
+
+const statusLabels: Record<ApiStatus, CompanyStatus> = {
+  ACTIVE: 'Active',
+  TRIAL: 'Trial',
+  PAST_DUE: 'Past due',
+  SUSPENDED: 'Suspended',
+  PENDING: 'Pending verification',
+}
+
+const filterParams: Record<CompanyFilter, ApiStatus | null> = {
+  All: null,
+  Active: 'ACTIVE',
+  Trial: 'TRIAL',
+  'Past due': 'PAST_DUE',
+  Suspended: 'SUSPENDED',
+  Pending: 'PENDING',
+}
+
+const planTones: Record<string, TagTone> = { BASIC: 'neutral', PRO: 'info', ENTERPRISE: 'brand' }
+const planCapacity: Record<string, number> = { BASIC: 3, PRO: 15 }
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join('')
+
+// SAMPLE DATA. tenant-service does not store these yet (branches live in org-service, tickets and SLA in
+// feedback- and sla-service, sign-ins are not recorded). They are worked out from the company id so that a
+// company shows the same values on every load. Replace each one as its real source is connected.
+function sampleExtras(company: ApiCompany) {
+  const seed = [...company.id].reduce((total, char) => (total * 31 + char.charCodeAt(0)) % 100_000, 7)
+  const cities = ['Colombo', 'Kandy', 'Galle', 'Negombo', 'Jaffna', 'Kurunegala']
+  const activity = ['Just now', '12 min ago', '1 h ago', '3 h ago', 'Yesterday', '2 days ago']
+  return {
+    domain: `${company.name.toLowerCase().replace(/[^a-z0-9]/g, '') || 'company'}.lk`,
+    city: cities[seed % cities.length],
+    branches: 1 + (seed % 12),
+    lastActivity: activity[seed % activity.length],
+    lastSignIn: activity[(seed + 2) % activity.length],
+    tickets30d: (40 + (seed % 900)).toLocaleString('en-US'),
+    slaBreach: `${(1 + (seed % 40) / 10).toFixed(1)}%`,
+    retries: '3 of 3 failed',
+    failureReason: 'insufficient funds',
+    emailsSent: 2,
+  }
+}
+
+function toCompany(company: ApiCompany): Company {
+  const extras = sampleExtras(company)
+  const plan = company.subscription
+  const adminName = company.admin?.name ?? 'No administrator'
+  return {
+    id: company.id,
+    tenantId: `tn_${company.id.slice(0, 6)}`,
+    name: company.name,
+    initials: initials(company.name),
+    domain: extras.domain,
+    city: extras.city,
+    plan: plan?.planName ?? null,
+    planTone: planTones[plan?.planId ?? 'BASIC'],
+    branches: plan ? extras.branches : null,
+    users: company.users,
+    status: statusLabels[company.status],
+    // A trial pays nothing yet.
+    planPrice: plan && plan.status !== 'TRIALING' ? plan.amount : null,
+    lastActivity: extras.lastActivity,
+    admin: {
+      name: adminName,
+      initials: initials(adminName),
+      role: 'Tenant Admin',
+      email: company.admin?.email ?? '—',
+      lastSignIn: extras.lastSignIn,
+    },
+  }
+}
+
+function toDetail(company: ApiCompany): CompanyDetail {
+  const extras = sampleExtras(company)
+  const plan = company.subscription
+  return {
+    ...toCompany(company),
+    createdAt: formatDate(company.createdAt),
+    planCapacity: planCapacity[plan?.planId ?? ''] ?? 0,
+    tickets30d: extras.tickets30d,
+    slaBreach: extras.slaBreach,
+    charging: plan?.charging ?? false,
+    invoice:
+      plan?.pastDueSince && plan.graceEndsAt
+        ? {
+            failedOn: formatDate(plan.pastDueSince),
+            graceEnds: formatDate(plan.graceEndsAt),
+            amount: plan.amount,
+            graceExtraDays: plan.graceExtraDays,
+            retries: extras.retries,
+            reason: extras.failureReason,
+            emailsSent: extras.emailsSent,
+          }
+        : undefined,
+  }
+}
+
+const call = <T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown) =>
+  authedJson<T>(API_BASE_URL, method, path, body)
+
+export async function getCompanies({ search, filter, page }: CompanyQuery): Promise<CompanyList> {
+  const params = new URLSearchParams({ page: String(page), size: String(PAGE_SIZE) })
+  if (search.trim()) params.set('search', search.trim())
+  const status = filterParams[filter]
+  if (status) params.set('status', status)
+
+  const result = await call<ApiCompanyPage>('GET', `${PATH}?${params}`)
+  return {
+    companies: result.companies.map(toCompany),
+    total: result.total,
+    pageCount: result.pageCount,
+    counts: {
+      All: result.counts.ALL,
+      Active: result.counts.ACTIVE,
+      Trial: result.counts.TRIAL,
+      'Past due': result.counts.PAST_DUE,
+      Suspended: result.counts.SUSPENDED,
+      Pending: result.counts.PENDING,
+    },
+  }
+}
+
+// undefined when there is no such company.
+export async function getCompany(id: string): Promise<CompanyDetail | undefined> {
+  // Screens that still use sample data link to made-up company ids, which the server cannot read.
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return undefined
+  try {
+    return toDetail(await call<ApiCompany>('GET', `${PATH}/${encodeURIComponent(id)}`))
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return undefined
+    throw error
+  }
+}
+
+export async function suspendCompany(id: string, request: SuspendRequest): Promise<CompanyDetail> {
+  return toDetail(await call<ApiCompany>('POST', `${PATH}/${id}/suspend`, request))
+}
+
+export async function reactivateCompany(id: string, reason: string): Promise<CompanyDetail> {
+  return toDetail(await call<ApiCompany>('POST', `${PATH}/${id}/reactivate`, { reason }))
+}
+
+export async function extendGracePeriod(id: string, days: number, reason: string): Promise<CompanyDetail> {
+  return toDetail(await call<ApiCompany>('POST', `${PATH}/${id}/extend-grace`, { days, reason }))
+}
+
+export async function deleteCompany(id: string, reason: string): Promise<void> {
+  await call('DELETE', `${PATH}/${id}`, { reason })
+}
+
+// Everything below is still sample data: there is no admin users endpoint yet.
 
 function delay(ms = 400) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-const companies: Company[] = [
+const sampleAdmins: Company[] = [
   {
     id: 'spice-garden',
     tenantId: 'tn_4be210',
@@ -148,53 +345,6 @@ const companies: Company[] = [
   },
 ]
 
-// The status chips show platform-wide totals, not just the rows on this page.
-const counts: Record<CompanyFilter, number> = {
-  All: 134,
-  Active: 112,
-  Trial: 14,
-  'Past due': 4,
-  Suspended: 3,
-  Pending: 1,
-}
-
-const planCapacity: Record<string, number | null> = { Basic: 3, Pro: 15, Enterprise: null }
-
-function toDetail(company: Company): CompanyDetail {
-  const harbour = company.id === 'harbour-grill'
-  return {
-    ...company,
-    createdAt: harbour ? '14 Mar 2026' : '2 Feb 2026',
-    planCapacity: planCapacity[company.plan ?? ''] ?? 0,
-    tickets30d: harbour ? '1,148' : (company.users * 12).toLocaleString('en-US'),
-    slaBreach: harbour ? '4.8%' : '2.1%',
-    invoice: harbour
-      ? {
-          failedOn: '2 Nov',
-          graceEnds: '7 Nov 2026',
-          amount: 30000,
-          retries: '3 of 3 failed',
-          reason: 'insufficient funds',
-          emailsSent: 2,
-        }
-      : undefined,
-  }
-}
-
-// GET /admin/tenants
-export async function getCompanies(): Promise<CompanyList> {
-  await delay()
-  // The mock returns the same rows for every page.
-  return { companies: [...companies], total: counts.All, pageCount: 13, counts }
-}
-
-// GET /admin/tenants/{id}
-export async function getCompany(id: string): Promise<CompanyDetail | undefined> {
-  await delay()
-  const company = companies.find((item) => item.id === id)
-  return company ? toDetail(company) : undefined
-}
-
 // GET /admin/tenant-admins
 export async function getAdminUsers(): Promise<AdminUserList> {
   await delay()
@@ -202,7 +352,7 @@ export async function getAdminUsers(): Promise<AdminUserList> {
   return {
     total: 134,
     pageCount: 13,
-    admins: companies.map((company) => ({
+    admins: sampleAdmins.map((company) => ({
       name: company.admin.name,
       initials: company.admin.initials,
       role: 'Tenant admin',
@@ -211,13 +361,4 @@ export async function getAdminUsers(): Promise<AdminUserList> {
       tenantId: company.tenantId,
     })),
   }
-}
-
-// POST /admin/tenants/{id}/suspend
-export async function suspendCompany(id: string, request: SuspendRequest): Promise<void> {
-  await delay(600)
-  const company = companies.find((item) => item.id === id)
-  if (!company) throw new Error('Company not found.')
-  company.status = 'Suspended'
-  console.info(`Mock: ${company.name} suspended (${request.reason})`)
 }
