@@ -1,10 +1,13 @@
 package com.resolvex.tenant.platform;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -162,10 +165,19 @@ class CompanyService {
 		CompanyView.Admin admin = members.stream()
 			.filter((user) -> user.getRole() == UserRole.TENANT_ADMIN)
 			.findFirst()
-			.map((user) -> new CompanyView.Admin(user.getFullName(), user.getEmail()))
+			.map((user) -> new CompanyView.Admin(user.getFullName(), user.getEmail(), user.getLastSeenAt()))
 			.orElse(null);
 		return new CompanyView(tenant.getId(), tenant.getCompanyName(), status(tenant, subscription),
-				tenant.getCreatedAt(), members.size(), admin, subscription);
+				tenant.getCreatedAt(), lastActivity(members), members.size(), admin, subscription);
+	}
+
+	/** The latest time anyone of the company used ResolveX; null when nobody has since this was recorded. */
+	private static Instant lastActivity(List<TenantUser> members) {
+		return members.stream()
+			.map(TenantUser::getLastSeenAt)
+			.filter(Objects::nonNull)
+			.max(Comparator.naturalOrder())
+			.orElse(null);
 	}
 
 	private static CompanyStatus status(Tenant tenant, SubscriptionSummary subscription) {

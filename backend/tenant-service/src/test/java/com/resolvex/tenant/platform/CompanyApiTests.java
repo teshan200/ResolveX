@@ -60,6 +60,9 @@ class CompanyApiTests {
 	@Autowired
 	private AuditEntryRepository audit;
 
+	@Autowired
+	private jakarta.persistence.EntityManager entityManager;
+
 	@MockitoBean
 	private SuspensionNoticeSender notices;
 
@@ -183,6 +186,19 @@ class CompanyApiTests {
 		assertThat(this.audit.findByTargetTenantIdOrderByCreatedAt(company.getId()))
 			.extracting(AuditEntry::getAction)
 			.containsExactly(AuditAction.DELETE);
+	}
+
+	@Test
+	void showsWhenSomeoneOfTheCompanyLastUsedTheProduct() throws Exception {
+		Tenant company = company("Spice " + this.marker, TenantStatus.ACTIVE);
+		person(company, "owner", UserRole.TENANT_ADMIN);
+		open("root", company.getId()).andExpect(jsonPath("$.lastActivityAt").isEmpty());
+
+		this.mockMvc.perform(get("/api/v1/me").header("Authorization", "Bearer owner")).andExpect(status().isOk());
+
+		this.entityManager.clear();
+		open("root", company.getId()).andExpect(jsonPath("$.lastActivityAt").isNotEmpty())
+			.andExpect(jsonPath("$.admin.lastSeenAt").isNotEmpty());
 	}
 
 	private ResultActions remove(String token, UUID id, String reason) throws Exception {
