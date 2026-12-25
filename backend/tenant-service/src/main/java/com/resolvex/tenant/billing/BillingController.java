@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.resolvex.tenant.coupon.CouponQuote;
 import com.resolvex.tenant.security.CurrentUser;
 
 @RestController
@@ -53,6 +54,11 @@ class BillingController {
 		return this.billing.cancel(user);
 	}
 
+	@PostMapping("/api/v1/subscription/coupon")
+	CouponQuote coupon(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody CouponRequest request) {
+		return this.billing.quote(user, plan(request.planId()), request.outlets(), request.code());
+	}
+
 	@PostMapping("/api/v1/subscription/trial")
 	BillingService.SubscriptionView startTrial(@AuthenticationPrincipal CurrentUser user,
 			@Valid @RequestBody TrialRequest request) {
@@ -73,6 +79,10 @@ class BillingController {
 
 	private static Plan plan(String id) {
 		return Plan.valueOf(id.toUpperCase(Locale.ROOT));
+	}
+
+	record CouponRequest(@NotBlank @Pattern(regexp = "basic|pro|enterprise", message = "Unknown plan") String planId,
+			@Min(1) @Max(500) int outlets, @NotBlank(message = "Enter a code") @Size(max = 40) String code) {
 	}
 
 	record TrialRequest(@NotBlank @Pattern(regexp = "basic|pro|enterprise", message = "Unknown plan") String planId,

@@ -8,6 +8,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CouponRedemptionRepository extends JpaRepository<CouponRedemption, UUID> {
 
+	long countByCouponId(UUID couponId);
+
+	boolean existsByCouponIdAndTenantId(UUID couponId, UUID tenantId);
+
 	List<CouponRedemption> findByCouponIdInOrderByUsedAtDesc(Collection<UUID> couponIds);
 
 }

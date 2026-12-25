@@ -12,6 +12,8 @@ public interface CouponRepository extends JpaRepository<Coupon, UUID> {
 
 	Optional<Coupon> findByIdAndDeletedAtIsNull(UUID id);
 
+	Optional<Coupon> findByCodeAndDeletedAtIsNull(String code);
+
 	boolean existsByCodeAndDeletedAtIsNull(String code);
 
 }

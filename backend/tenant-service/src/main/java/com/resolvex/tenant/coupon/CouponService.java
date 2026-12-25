@@ -22,7 +22,7 @@ import com.resolvex.tenant.tenant.TenantRepository;
 class CouponService {
 
 	/** Expiry dates are days in Sri Lanka. */
-	private static final ZoneId ZONE = ZoneId.of("Asia/Colombo");
+	static final ZoneId ZONE = ZoneId.of("Asia/Colombo");
 
 	private final CouponRepository coupons;
 

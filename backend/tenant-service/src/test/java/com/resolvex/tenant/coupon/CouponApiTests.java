@@ -1,6 +1,6 @@
 package com.resolvex.tenant.coupon;
 
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -121,6 +121,55 @@ class CouponApiTests {
 		send("owner", get(URL), null).andExpect(status().isForbidden());
 		send("owner", post(URL), body(this.marker, 20)).andExpect(status().isForbidden());
 		this.mockMvc.perform(get(URL)).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void tellsACompanyWhatACodeTakesOffTheFirstPayment() throws Exception {
+		Tenant company = company("owner");
+		create(this.marker, 20).andExpect(status().isCreated());
+
+		String answer = quote("owner", this.marker.toLowerCase()).andExpect(status().isOk())
+			.andExpect(jsonPath("$.code").value(this.marker))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		Number monthly = JsonPath.read(answer, "$.monthlyPrice");
+		Number first = JsonPath.read(answer, "$.firstPayment");
+		assertThat(first.doubleValue()).isEqualTo(monthly.doubleValue() * 0.8);
+		quote("root", this.marker).andExpect(status().isForbidden());
+		assertThat(company.getId()).isNotNull();
+	}
+
+	@Test
+	void saysWhyACodeCannotBeUsed() throws Exception {
+		Tenant company = company("owner");
+		String id = JsonPath.read(create(this.marker, 100).andReturn().getResponse().getContentAsString(), "$.id");
+		quote("owner", this.marker).andExpect(jsonPath("$.firstPayment").value(100.00));
+		send("root", post(URL), body(this.marker + "R", 10).replace("\"ALL\"", "\"EXISTING\""));
+
+		quote("owner", "NOSUCHCODE").andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.errors.code").value("This code is not valid."));
+		quote("owner", this.marker + "R")
+			.andExpect(jsonPath("$.message").value("This code is only for returning customers."));
+		send("root", post(URL + "/" + id + "/pause"), null);
+		quote("owner", this.marker).andExpect(status().isBadRequest());
+		send("root", post(URL + "/" + id + "/resume"), null);
+		this.redemptions.saveAndFlush(new CouponRedemption(UUID.fromString(id), company.getId(), "a@example.com",
+				"basic", "NEW", new BigDecimal("1.00"), "PAY-2", Instant.now()));
+		quote("owner", this.marker)
+			.andExpect(jsonPath("$.message").value("Your company has already used this code."));
+	}
+
+	private Tenant company(String token) {
+		Tenant company = this.tenants.saveAndFlush(
+				new Tenant(UUID.randomUUID(), "Spice " + this.marker, TenantStatus.ACTIVE, Instant.now()));
+		person(company, token, UserRole.TENANT_ADMIN);
+		return company;
+	}
+
+	private ResultActions quote(String who, String code) throws Exception {
+		return send(who, post("/api/v1/subscription/coupon"),
+				"{\"planId\":\"basic\",\"outlets\":1,\"code\":\"" + code + "\"}");
 	}
 
 	private ResultActions create(String code, int percent) throws Exception {

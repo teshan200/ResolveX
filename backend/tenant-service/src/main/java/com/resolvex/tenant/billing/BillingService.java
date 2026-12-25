@@ -20,6 +20,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.resolvex.tenant.common.ApiException;
+import com.resolvex.tenant.coupon.CouponCheck;
+import com.resolvex.tenant.coupon.CouponQuote;
 import com.resolvex.tenant.security.CurrentUser;
 import com.resolvex.tenant.user.TenantUser;
 import com.resolvex.tenant.user.TenantUserRepository;
@@ -54,9 +56,13 @@ public class BillingService {
 
 	private final PayHereSubscriptions payHereSubscriptions;
 
+	private final CouponCheck coupons;
+
 	public BillingService(SubscriptionRepository subscriptions, PaymentOrderRepository orders,
 			PaymentRepository payments, TenantUserRepository users, PayHereProperties payHere,
-			VerificationProperties web, Clock clock, PayHereSubscriptions payHereSubscriptions) {
+			VerificationProperties web, Clock clock, PayHereSubscriptions payHereSubscriptions,
+			CouponCheck coupons) {
+		this.coupons = coupons;
 		this.payHereSubscriptions = payHereSubscriptions;
 		this.subscriptions = subscriptions;
 		this.orders = orders;
@@ -97,6 +103,25 @@ public class BillingService {
 					payment.getAmount(), payment.getStatusCode() == 2 ? "PAID" : "FAILED", payment.getCardMethod(),
 					payment.getCardLast4(), payment.getCardExpiry()))
 			.toList();
+	}
+
+	/** What a coupon would take off the first payment of this plan. Nothing is charged or reserved. */
+	@Transactional(readOnly = true)
+	public CouponQuote quote(CurrentUser user, Plan plan, int outlets, String code) {
+		checkFits(plan, outlets);
+		checkNotPaying(user);
+		boolean paidBefore = this.payments.findForTenant(user.tenantId())
+			.stream()
+			.anyMatch((payment) -> payment.getStatusCode() == 2);
+		return this.coupons.quote(code, user.tenantId(), plan.monthlyPrice(outlets), paidBefore);
+	}
+
+	private void checkNotPaying(CurrentUser user) {
+		this.subscriptions.findByTenantId(user.tenantId())
+			.filter((found) -> found.getStatus() == SubscriptionStatus.ACTIVE)
+			.ifPresent((found) -> {
+				throw ApiException.conflict("Your company already has a paid subscription.", "planId");
+			});
 	}
 
 	/** Stops future charges at PayHere first; nothing changes here unless PayHere confirms. */
@@ -145,11 +170,7 @@ public class BillingService {
 		if (!this.payHere.configured()) {
 			throw ApiException.serviceUnavailable("Online payment is not set up yet.");
 		}
-		this.subscriptions.findByTenantId(user.tenantId())
-			.filter((found) -> found.getStatus() == SubscriptionStatus.ACTIVE)
-			.ifPresent((found) -> {
-				throw ApiException.conflict("Your company already has a paid subscription.", "planId");
-			});
+		checkNotPaying(user);
 		TenantUser admin = this.users.findByAsgardeoSub(user.subject())
 			.orElseThrow(() -> ApiException.notFound("Account not found"));
 		PaymentOrder order = this.orders
