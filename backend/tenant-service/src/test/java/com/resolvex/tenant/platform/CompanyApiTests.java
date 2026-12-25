@@ -1,7 +1,14 @@
 package com.resolvex.tenant.platform;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -47,6 +55,12 @@ class CompanyApiTests {
 
 	@MockitoBean
 	private JwtDecoder jwtDecoder;
+
+	@Autowired
+	private AuditEntryRepository audit;
+
+	@MockitoBean
+	private SuspensionNoticeSender notices;
 
 	private final String marker = "zz" + UUID.randomUUID().toString().substring(0, 8);
 
@@ -97,6 +111,63 @@ class CompanyApiTests {
 		search("owner", this.marker).andExpect(status().isForbidden());
 		open("owner", company.getId()).andExpect(status().isForbidden());
 		this.mockMvc.perform(get(URL)).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void suspendingLocksTheCompanyOutUntilItIsReactivatedAndBothAreRecorded() throws Exception {
+		Tenant company = company("Spice " + this.marker, TenantStatus.ACTIVE);
+		person(company, "owner", UserRole.TENANT_ADMIN);
+
+		act("root", company.getId(), "suspend", "{\"reason\":\"Security concern\",\"notifyAdmins\":true}")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("SUSPENDED"));
+		verify(this.notices).send(eq(email("owner")), any(), eq(company.getCompanyName()), eq("Security concern"));
+		this.mockMvc.perform(get("/api/v1/subscription").header("Authorization", "Bearer owner"))
+			.andExpect(status().isForbidden());
+
+		act("root", company.getId(), "reactivate", "{\"reason\":\"Resolved\"}")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("ACTIVE"));
+		this.mockMvc.perform(get("/api/v1/subscription").header("Authorization", "Bearer owner"))
+			.andExpect(status().isOk());
+
+		assertThat(this.audit.findByTargetTenantIdOrderByCreatedAt(company.getId()))
+			.extracting(AuditEntry::getAction, AuditEntry::getReason, AuditEntry::getActorEmail)
+			.containsExactly(org.assertj.core.api.Assertions.tuple(AuditAction.SUSPEND, "Security concern", email("root")),
+					org.assertj.core.api.Assertions.tuple(AuditAction.REACTIVATE, "Resolved", email("root")));
+	}
+
+	@Test
+	void aFailedNoticeDoesNotUndoTheSuspensionAndNoneIsSentUnlessAsked() throws Exception {
+		Tenant first = company("First " + this.marker, TenantStatus.ACTIVE);
+		person(first, "owner", UserRole.TENANT_ADMIN);
+		doThrow(new IllegalStateException("mail is down")).when(this.notices).send(any(), any(), any(), any());
+
+		act("root", first.getId(), "suspend", "{\"reason\":\"x\",\"notifyAdmins\":true}").andExpect(status().isOk());
+
+		Tenant second = company("Second " + this.marker, TenantStatus.ACTIVE);
+		person(second, "chef", UserRole.TENANT_ADMIN);
+		act("root", second.getId(), "suspend", "{\"reason\":\"x\",\"notifyAdmins\":false}").andExpect(status().isOk());
+		verify(this.notices, never()).send(eq(email("chef")), any(), any(), any());
+	}
+
+	@Test
+	void refusesTheWrongStateAMissingReasonTheWrongCallerAndThePlatform() throws Exception {
+		Tenant company = company("Spice " + this.marker, TenantStatus.ACTIVE);
+		person(company, "owner", UserRole.TENANT_ADMIN);
+		String body = "{\"reason\":\"x\",\"notifyAdmins\":false}";
+
+		act("root", company.getId(), "reactivate", "{\"reason\":\"x\"}").andExpect(status().isConflict());
+		act("root", company.getId(), "suspend", "{\"reason\":\"  \"}").andExpect(status().isBadRequest());
+		act("owner", company.getId(), "suspend", body).andExpect(status().isForbidden());
+		act("root", this.platform.getId(), "suspend", body).andExpect(status().isNotFound());
+		assertThat(this.audit.findByTargetTenantIdOrderByCreatedAt(company.getId())).isEmpty();
+	}
+
+	private ResultActions act(String token, UUID id, String action, String body) throws Exception {
+		return this.mockMvc.perform(post(URL + "/" + id + "/" + action).header("Authorization", "Bearer " + token)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(body));
 	}
 
 	private Tenant company(String name, TenantStatus state) {

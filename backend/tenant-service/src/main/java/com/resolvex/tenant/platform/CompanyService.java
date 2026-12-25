@@ -1,5 +1,6 @@
 package com.resolvex.tenant.platform;
 
+import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -7,6 +8,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +22,7 @@ import com.resolvex.tenant.tenant.TenantStatus;
 import com.resolvex.tenant.user.TenantUser;
 import com.resolvex.tenant.user.TenantUserRepository;
 import com.resolvex.tenant.user.UserRole;
+import com.resolvex.tenant.user.UserStatus;
 
 /**
  * The super admin's view of customer companies. The platform company and deleted companies do not exist
@@ -28,16 +32,28 @@ import com.resolvex.tenant.user.UserRole;
 @Service
 class CompanyService {
 
+	private static final Logger log = LoggerFactory.getLogger(CompanyService.class);
+
 	private final TenantRepository tenants;
 
 	private final TenantUserRepository users;
 
 	private final SubscriptionSummaries subscriptions;
 
-	CompanyService(TenantRepository tenants, TenantUserRepository users, SubscriptionSummaries subscriptions) {
+	private final AuditEntryRepository audit;
+
+	private final SuspensionNoticeSender notices;
+
+	private final Clock clock;
+
+	CompanyService(TenantRepository tenants, TenantUserRepository users, SubscriptionSummaries subscriptions,
+			AuditEntryRepository audit, SuspensionNoticeSender notices, Clock clock) {
 		this.tenants = tenants;
 		this.users = users;
 		this.subscriptions = subscriptions;
+		this.audit = audit;
+		this.notices = notices;
+		this.clock = clock;
 	}
 
 	@Transactional(readOnly = true)
@@ -55,10 +71,52 @@ class CompanyService {
 
 	@Transactional(readOnly = true)
 	CompanyView get(UUID id) {
-		Tenant tenant = this.tenants.findById(id)
+		return views(List.of(customer(id))).get(0);
+	}
+
+	@Transactional
+	CompanyView suspend(UUID id, String actorEmail, String reason) {
+		Tenant tenant = customer(id);
+		if (tenant.getStatus() != TenantStatus.ACTIVE) {
+			throw ApiException.conflict("Only an active company can be suspended.", "status");
+		}
+		tenant.suspend();
+		record(actorEmail, AuditAction.SUSPEND, id, reason);
+		return views(List.of(tenant)).get(0);
+	}
+
+	@Transactional
+	CompanyView reactivate(UUID id, String actorEmail, String reason) {
+		Tenant tenant = customer(id);
+		if (tenant.getStatus() != TenantStatus.SUSPENDED) {
+			throw ApiException.conflict("Only a suspended company can be reactivated.", "status");
+		}
+		tenant.reactivate();
+		record(actorEmail, AuditAction.REACTIVATE, id, reason);
+		return views(List.of(tenant)).get(0);
+	}
+
+	/** Call after the suspension is saved: a mail problem is logged and never undoes it. */
+	void notifyAdmins(CompanyView company, String reason) {
+		for (TenantUser admin : this.users.findByTenantIdAndRoleAndStatus(company.id(), UserRole.TENANT_ADMIN,
+				UserStatus.ACTIVE)) {
+			try {
+				this.notices.send(admin.getEmail(), admin.getFullName(), company.name(), reason);
+			}
+			catch (RuntimeException ex) {
+				log.error("Could not tell an administrator of company {} about the suspension", company.id(), ex);
+			}
+		}
+	}
+
+	private Tenant customer(UUID id) {
+		return this.tenants.findById(id)
 			.filter((found) -> !found.isPlatform() && found.getStatus() != TenantStatus.DELETED)
 			.orElseThrow(() -> ApiException.notFound("Company not found."));
-		return views(List.of(tenant)).get(0);
+	}
+
+	private void record(String actorEmail, AuditAction action, UUID companyId, String reason) {
+		this.audit.save(new AuditEntry(actorEmail, action, companyId, reason, null, this.clock.instant()));
 	}
 
 	private List<CompanyView> views(List<Tenant> companies) {

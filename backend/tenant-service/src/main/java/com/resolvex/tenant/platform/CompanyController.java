@@ -2,11 +2,20 @@ package com.resolvex.tenant.platform;
 
 import java.util.UUID;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.resolvex.tenant.security.CurrentUser;
 
 /** Super admins only; see SecurityConfig. */
 @RestController
@@ -31,6 +40,29 @@ class CompanyController {
 	@GetMapping("/{id}")
 	CompanyView get(@PathVariable UUID id) {
 		return this.companies.get(id);
+	}
+
+	@PostMapping("/{id}/suspend")
+	CompanyView suspend(@PathVariable UUID id, @Valid @RequestBody SuspendRequest request,
+			@AuthenticationPrincipal CurrentUser user) {
+		String reason = request.reason().strip();
+		CompanyView company = this.companies.suspend(id, user.email(), reason);
+		if (request.notifyAdmins()) {
+			this.companies.notifyAdmins(company, reason);
+		}
+		return company;
+	}
+
+	@PostMapping("/{id}/reactivate")
+	CompanyView reactivate(@PathVariable UUID id, @Valid @RequestBody ReactivateRequest request,
+			@AuthenticationPrincipal CurrentUser user) {
+		return this.companies.reactivate(id, user.email(), request.reason().strip());
+	}
+
+	record SuspendRequest(@NotBlank @Size(max = 500) String reason, boolean notifyAdmins) {
+	}
+
+	record ReactivateRequest(@NotBlank @Size(max = 500) String reason) {
 	}
 
 }
