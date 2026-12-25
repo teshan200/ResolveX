@@ -49,7 +49,7 @@ const adminColumns: Column<TenantAdmin>[] = [
   },
   {
     key: 'lastSignIn',
-    header: 'Last sign-in',
+    header: 'Last active',
     width: 240,
     render: (admin) => (
       <span className="truncate text-[13px] leading-4.5 text-content-secondary">
@@ -131,7 +131,7 @@ export function TenantDetailPage() {
             {company.plan && <Tag tone={company.planTone}>{company.plan}</Tag>}
           </div>
           <p className="text-sm leading-5 text-content-secondary">
-            Tenant ID {company.tenantId} · created {company.createdAt} · {company.domain}
+            Tenant ID {company.tenantId} · created {company.createdAt}
           </p>
         </div>
         <div className="flex shrink-0 gap-3">

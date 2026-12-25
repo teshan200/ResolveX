@@ -17,8 +17,6 @@ export interface Company {
   tenantId: string
   name: string
   initials: string
-  domain: string
-  city: string
   // Null while the company has not picked a plan yet.
   plan: string | null
   planTone: TagTone

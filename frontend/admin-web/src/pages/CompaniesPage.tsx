@@ -48,9 +48,6 @@ const columns: Column<Company>[] = [
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm leading-5 font-medium">{company.name}</span>
-          <span className="truncate text-xs leading-4 text-content-tertiary">
-            {company.domain} · {company.city}
-          </span>
         </span>
       </>
     ),
