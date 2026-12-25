@@ -25,12 +25,25 @@ export function startTrial(planId: PlanId, outlets: number): Promise<Subscriptio
   return authedJson(API_BASE_URL, 'POST', '/api/v1/subscription/trial', { planId, outlets })
 }
 
+export interface CouponQuote {
+  code: string
+  monthlyPrice: number
+  discount: number
+  firstPayment: number
+}
+
+/** What a coupon takes off the first payment. Nothing is charged or reserved. */
+export function checkCoupon(planId: PlanId, outlets: number, code: string): Promise<CouponQuote> {
+  return authedJson(API_BASE_URL, 'POST', '/api/v1/subscription/coupon', { planId, outlets, code })
+}
+
 /** Asks the server for a signed checkout, then sends the browser to PayHere with it. */
 export async function payWithPayHere(request: {
   planId: PlanId
   outlets: number
   address: string
   city: string
+  couponCode?: string
 }): Promise<void> {
   const checkout = await authedJson<{ action: string; fields: Record<string, string> }>(
     API_BASE_URL,

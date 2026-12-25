@@ -1,5 +1,6 @@
 import { CircleCheck } from 'lucide-react'
 import { calculatePrice, formatLkr } from '../../services/planService'
+import type { CouponQuote } from '../../services/subscriptionService'
 import type { Plan } from '../../types/plan'
 
 const TRIAL_DAYS = 14
@@ -32,9 +33,10 @@ interface OrderSummaryProps {
   plan: Plan
   outlets: number
   trialAvailable: boolean
+  quote: CouponQuote | null
 }
 
-export function OrderSummary({ plan, outlets, trialAvailable }: OrderSummaryProps) {
+export function OrderSummary({ plan, outlets, trialAvailable, quote }: OrderSummaryProps) {
   const price = calculatePrice(plan, outlets)
   const hasExtraPricing = plan.extraOutletPrice !== undefined
   const endDate = trialEndDate()
@@ -88,17 +90,22 @@ export function OrderSummary({ plan, outlets, trialAvailable }: OrderSummaryProp
         />
       )}
       <Line label={trialAvailable ? 'Total after trial' : 'Monthly total'} value={formatLkr(price.total)} strong />
+      {quote && <Line label={`Coupon ${quote.code} · first month only`} value={`− ${formatLkr(quote.discount)}`} />}
       {trialAvailable && <Line label="Trial ends" value={endDate} />}
 
-      <div className="flex items-center justify-between rounded-lg bg-canvas p-4">
+      <div className="flex items-center justify-between gap-3 rounded-lg bg-canvas p-4">
         <div className="flex flex-col">
-          <p className="text-sm leading-5 font-semibold">Due today</p>
+          <p className="text-sm leading-5 font-semibold">{quote ? 'Due today if you subscribe' : 'Due today'}</p>
           <p className="text-xs leading-4 text-content-tertiary">
-            {trialAvailable ? 'Nothing if you start the free trial' : 'Then every month'}
+            {quote
+              ? `Then ${formatLkr(price.total)} every month${trialAvailable ? '. The coupon is not used by the free trial.' : ''}`
+              : trialAvailable
+                ? 'Nothing if you start the free trial'
+                : 'Then every month'}
           </p>
         </div>
-        <p className="text-2xl leading-8 font-semibold text-content-brand">
-          {trialAvailable ? 'LKR 0' : formatLkr(price.total)}
+        <p className="shrink-0 text-2xl leading-8 font-semibold text-content-brand">
+          {quote ? formatLkr(quote.firstPayment) : trialAvailable ? 'LKR 0' : formatLkr(price.total)}
         </p>
       </div>
     </aside>

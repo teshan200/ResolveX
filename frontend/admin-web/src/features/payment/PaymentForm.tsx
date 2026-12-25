@@ -3,23 +3,33 @@ import { ArrowLeft, CreditCard, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Button, Input } from '../../components/ui'
-import { payWithPayHere, startTrial } from '../../services/subscriptionService'
+import { checkCoupon, payWithPayHere, startTrial } from '../../services/subscriptionService'
+import type { CouponQuote } from '../../services/subscriptionService'
 import type { PlanId } from '../../types/plan'
 import { billingSchema } from './schema'
 import type { BillingFormValues } from './schema'
+
+const lkr = (amount: number) => `LKR ${amount.toLocaleString('en-US')}`
 
 interface PaymentFormProps {
   planId: PlanId
   outlets: number
   // False once the company has already started a plan.
   trialAvailable: boolean
+  // The coupon applied to this order, kept by the page so the order summary shows it too.
+  quote: CouponQuote | null
+  onQuote: (quote: CouponQuote | null) => void
   onBack: () => void
   onTrialStarted: () => void
 }
 
-export function PaymentForm({ planId, outlets, trialAvailable, onBack, onTrialStarted }: PaymentFormProps) {
+export function PaymentForm(props: PaymentFormProps) {
+  const { planId, outlets, trialAvailable, quote, onQuote, onBack, onTrialStarted } = props
   const [serverError, setServerError] = useState<string | null>(null)
   const [startingTrial, setStartingTrial] = useState(false)
+  const [code, setCode] = useState('')
+  const [codeError, setCodeError] = useState('')
+  const [checking, setChecking] = useState(false)
 
   const {
     register,
@@ -44,10 +54,27 @@ export function PaymentForm({ planId, outlets, trialAvailable, onBack, onTrialSt
     }
   }
 
+  const applyCoupon = async () => {
+    setCodeError('')
+    onQuote(null)
+    if (!code.trim()) {
+      setCodeError('Enter a code.')
+      return
+    }
+    setChecking(true)
+    try {
+      onQuote(await checkCoupon(planId, outlets, code.trim()))
+    } catch (error) {
+      setCodeError(error instanceof Error ? error.message : 'Something went wrong')
+    } finally {
+      setChecking(false)
+    }
+  }
+
   const pay = async (values: BillingFormValues) => {
     setServerError(null)
     try {
-      await payWithPayHere({ planId, outlets, ...values })
+      await payWithPayHere({ planId, outlets, ...values, couponCode: quote?.code })
     } catch (error) {
       fail(error)
     }
@@ -78,6 +105,36 @@ export function PaymentForm({ planId, outlets, trialAvailable, onBack, onTrialSt
         </div>
         <Input label="Billing address" error={errors.address?.message} {...register('address')} />
         <Input label="City" error={errors.city?.message} {...register('city')} />
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <Input
+              label="Coupon code (optional)"
+              value={code}
+              error={codeError || undefined}
+              onChange={(event) => {
+                setCode(event.target.value.toUpperCase())
+                setCodeError('')
+                onQuote(null)
+              }}
+              onKeyDown={(event) => {
+                // Enter checks the code; it must not start the payment.
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  applyCoupon()
+                }
+              }}
+            />
+          </div>
+          <Button type="button" variant="outline" className="mt-6" loading={checking} onClick={applyCoupon}>
+            Apply
+          </Button>
+        </div>
+        {quote && (
+          <p role="status" className="text-[13px] leading-4.5 text-success-fg">
+            {quote.code} applied: you pay {lkr(quote.firstPayment)} for the first month instead of{' '}
+            {lkr(quote.monthlyPrice)}. From the second month it is {lkr(quote.monthlyPrice)}.
+          </p>
+        )}
         <p className="flex items-center gap-2 text-xs leading-4 text-content-tertiary">
           <ShieldCheck size={14} />
           ResolveX never sees your card details
