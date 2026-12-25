@@ -98,7 +98,7 @@ const columns: Column<Company>[] = [
   {
     key: 'lastActivity',
     header: 'Last activity',
-    width: 130,
+    width: 180,
     render: (company) => (
       <span className="truncate text-[13px] leading-4.5 text-content-secondary">
         {company.lastActivity}
