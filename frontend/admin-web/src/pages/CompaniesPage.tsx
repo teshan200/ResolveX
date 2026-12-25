@@ -87,7 +87,7 @@ const columns: Column<Company>[] = [
   {
     key: 'price',
     header: 'Plan price',
-    width: 100,
+    width: 130,
     sortable: true,
     render: (company) =>
       company.planPrice === null ? (

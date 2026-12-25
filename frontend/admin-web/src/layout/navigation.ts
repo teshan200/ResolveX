@@ -53,7 +53,8 @@ export const superAdminArea: NavArea = {
     subtitle: 'Super Admin console',
     tone: 'dark',
   },
-  user: { initials: 'CG', name: 'Chamod Gunasekara', role: 'Platform admin' },
+  // The name is replaced with the signed-in person's (useAreaDetails).
+  user: { initials: '', name: '', role: 'Platform admin' },
   sections: [
     {
       items: [
@@ -79,7 +80,6 @@ export const superAdminArea: NavArea = {
           path: 'companies',
           icon: Building2,
           crumb: ['Tenants', 'Companies'],
-          count: 128,
         },
         {
           label: 'Subscriptions',

@@ -19,7 +19,12 @@ export function AppLayout({ area: baseArea }: { area: NavArea }) {
     <div className="flex min-h-screen bg-canvas">
       <Sidebar area={area} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar crumb={crumbOverride ?? current?.crumb ?? []} initials={area.user.initials} />
+        <TopBar
+          crumb={crumbOverride ?? current?.crumb ?? []}
+          initials={area.user.initials}
+          // There are no platform notifications yet, so no sample number is shown.
+          notifications={area.basePath === '/super-admin' ? 0 : undefined}
+        />
         <SubscriptionBanner />
         <main className="flex-1 p-8">
           <BreadcrumbContext.Provider value={setCrumbOverride}>
