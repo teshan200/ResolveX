@@ -18,6 +18,7 @@ export function AnswerPreview({ q }: { q: Question }) {
         </div>
       )
     case 'text':
+    case 'feedback':
       return (
         <div className="flex flex-col gap-1.5">
           <div className="h-[120px] rounded-md border border-line bg-surface px-3 py-2 text-sm leading-5 text-content-tertiary">

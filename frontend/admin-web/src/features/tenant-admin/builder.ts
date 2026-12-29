@@ -1,8 +1,8 @@
-import { Camera, ChevronDown, CircleDot, Layers, Star, Type, User } from 'lucide-react'
+import { Camera, ChevronDown, CircleDot, Layers, MessageSquare, Star, Type, User } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 // Sample data for the Feedback form builder, taken from the Figma "Form Builder" frame. No backend is connected.
-export type QuestionType = 'rating' | 'text' | 'choice' | 'dropdown' | 'tiles' | 'photo' | 'contact' | 'section'
+export type QuestionType = 'rating' | 'text' | 'choice' | 'dropdown' | 'tiles' | 'photo' | 'contact' | 'section' | 'feedback'
 
 export interface Question {
   id: string
@@ -21,7 +21,11 @@ export const questionTypes: Record<QuestionType, { label: string; icon: LucideIc
   photo: { label: 'Photo upload', icon: Camera, text: 'Add a photo', options: [] },
   contact: { label: 'Contact details', icon: User, text: 'How can we reach you?', options: [] },
   section: { label: 'Section break', icon: Layers, text: 'New section', options: [] },
+  // Not in the palette: every form has exactly one. It can be moved and reworded, nothing else.
+  feedback: { label: 'Feedback', icon: MessageSquare, text: 'Your feedback', options: [] },
 }
+
+export const feedbackQuestion: Question = { id: 'feedback', type: 'feedback', text: 'Your feedback', required: true, options: [] }
 
 /** Question types offered in the "Add question" palette, in the order the Figma frame shows them. */
 export const paletteTypes: { type: QuestionType; label: string }[] = [
@@ -49,4 +53,5 @@ export const dineInDraft: Question[] = [
   },
   { id: 'q4', type: 'text', text: 'Tell us what happened', required: true, options: [] },
   { id: 'q5', type: 'dropdown', text: 'Which staff member served you?', required: true, options: [] },
+  feedbackQuestion,
 ]

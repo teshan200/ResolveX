@@ -353,10 +353,11 @@ function FormBuilder({ initial }: { initial: FormDetail }) {
               {q.id === selectedId && (
                 <div className="flex shrink-0 flex-col gap-1">
                   {[
-                    { icon: Copy, label: 'Duplicate question', onClick: () => duplicate(q) },
+                    // The feedback widget stays on every form, once.
+                    q.type !== 'feedback' && { icon: Copy, label: 'Duplicate question', onClick: () => duplicate(q) },
                     { icon: GitBranch, label: 'Add condition', onClick: undefined },
-                    { icon: Trash2, label: 'Delete question', onClick: () => remove(q.id) },
-                  ].map(({ icon: Icon, label, onClick }) => (
+                    q.type !== 'feedback' && { icon: Trash2, label: 'Delete question', onClick: () => remove(q.id) },
+                  ].filter((action) => !!action).map(({ icon: Icon, label, onClick }) => (
                     <button
                       key={label}
                       type="button"
@@ -427,8 +428,14 @@ function FormBuilder({ initial }: { initial: FormDetail }) {
                   </button>
                 </div>
               )}
-              {selected.type !== 'section' && (
-                <Toggle checked={selected.required} onChange={(required) => update(selected.id, { required })} label="Required" />
+              {selected.type === 'feedback' ? (
+                <p className="text-[13px] leading-4.5 text-content-secondary">
+                  Always required. Every form has this widget, so it can be moved but not removed.
+                </p>
+              ) : (
+                selected.type !== 'section' && (
+                  <Toggle checked={selected.required} onChange={(required) => update(selected.id, { required })} label="Required" />
+                )
               )}
             </>
           ) : (
