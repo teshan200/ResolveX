@@ -11,6 +11,12 @@ export function to24Hour(label: string): string {
   return `${String((Number(hour) % 12) + (half === 'PM' ? 12 : 0)).padStart(2, '0')}:${minute}`
 }
 
+/** "16:00" becomes "04:00 PM", the form the time picker uses. */
+export function pickerTime(value: string): string {
+  const [hour, minute] = value.split(':').map(Number)
+  return `${String(hour % 12 === 0 ? 12 : hour % 12).padStart(2, '0')}:${String(minute).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`
+}
+
 /** "16:00" becomes "4:00 PM". */
 export function timeLabel(value: string): string {
   const [hour, minute] = value.split(':').map(Number)

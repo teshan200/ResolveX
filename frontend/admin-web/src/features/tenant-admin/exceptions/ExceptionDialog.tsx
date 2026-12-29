@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { AlertBanner, Button, IconButton, Input, Modal, Toggle } from '../../../components/ui'
 import { ApiError } from '../../../services/api'
-import { createClosureDate } from '../../../services/closureDateService'
+import { createClosureDate, updateClosureDate } from '../../../services/closureDateService'
+import type { ClosureDate } from '../../../services/closureDateService'
 import { TimeField } from '../TimeField'
-import { to24Hour } from '../times'
+import { pickerTime, to24Hour } from '../times'
 
 const MAX_PERIODS = 6
 const MAX_REMARKS = 200
@@ -20,17 +21,25 @@ interface Period {
 
 const newPeriod = (): Period => ({ key: crypto.randomUUID(), from: '08:00 AM', to: '09:00 AM' })
 
+/** The times already saved, or one empty row for a new or all-day exception. */
+const initialPeriods = (closure?: ClosureDate): Period[] =>
+  closure?.periods.length
+    ? closure.periods.map((p) => ({ key: crypto.randomUUID(), from: pickerTime(p.from), to: pickerTime(p.to) }))
+    : [newPeriod()]
+
 interface ExceptionDialogProps {
+  /** The exception being edited; leave out to add one. */
+  closure?: ClosureDate
   onClose: () => void
   onSaved: () => void
 }
 
-/** "Add exception". Mounted only while open, so it always starts empty. */
-export function ExceptionDialog({ onClose, onSaved }: ExceptionDialogProps) {
-  const [date, setDate] = useState('')
-  const [allDay, setAllDay] = useState(true)
-  const [periods, setPeriods] = useState<Period[]>(() => [newPeriod()])
-  const [remarks, setRemarks] = useState('')
+/** "Add exception" and "Edit exception". Mounted only while open, so it always starts from the saved values. */
+export function ExceptionDialog({ closure, onClose, onSaved }: ExceptionDialogProps) {
+  const [date, setDate] = useState(closure?.date ?? '')
+  const [allDay, setAllDay] = useState(closure?.allDay ?? true)
+  const [periods, setPeriods] = useState<Period[]>(() => initialPeriods(closure))
+  const [remarks, setRemarks] = useState(closure?.remarks ?? '')
   const [saving, setSaving] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [problem, setProblem] = useState('')
@@ -54,12 +63,13 @@ export function ExceptionDialog({ onClose, onSaved }: ExceptionDialogProps) {
     }
     setSaving(true)
     try {
-      await createClosureDate({
+      const input = {
         date,
         allDay,
         periods: allDay ? [] : periods.map((p) => ({ from: to24Hour(p.from), to: to24Hour(p.to) })),
         remarks: remarks.trim(),
-      })
+      }
+      await (closure ? updateClosureDate(closure.id, input) : createClosureDate(input))
       onSaved()
     } catch (error) {
       const fields = error instanceof ApiError ? error.fieldErrors : {}
@@ -75,7 +85,7 @@ export function ExceptionDialog({ onClose, onSaved }: ExceptionDialogProps) {
   return (
     <Modal
       open
-      title="Add exception"
+      title={closure ? 'Edit exception' : 'Add exception'}
       onClose={onClose}
       topClass="pt-20"
       footer={
@@ -84,7 +94,7 @@ export function ExceptionDialog({ onClose, onSaved }: ExceptionDialogProps) {
             Cancel
           </Button>
           <Button loading={saving} onClick={save}>
-            Save exception
+            {closure ? 'Save changes' : 'Save exception'}
           </Button>
         </>
       }

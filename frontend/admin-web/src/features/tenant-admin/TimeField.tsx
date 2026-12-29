@@ -31,7 +31,8 @@ export function TimeField({
         onChange={(e) => onChange(e.target.value)}
         className="min-w-0 flex-1 cursor-pointer appearance-none bg-transparent text-sm leading-5 outline-none disabled:cursor-not-allowed"
       >
-        {timeOptions.map((t) => (
+        {/* A saved time between the half hours is still shown as it is. */}
+        {(timeOptions.includes(value) ? timeOptions : [value, ...timeOptions]).map((t) => (
           <option key={t} value={t}>
             {t}
           </option>

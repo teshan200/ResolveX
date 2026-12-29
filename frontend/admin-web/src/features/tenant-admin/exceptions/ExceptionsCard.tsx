@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { CalendarOff, Plus } from 'lucide-react'
-import { AlertBanner, Button } from '../../../components/ui'
+import { CalendarOff, Pencil, Plus, Trash2 } from 'lucide-react'
+import { AlertBanner, Button, IconButton } from '../../../components/ui'
 import { listClosureDates } from '../../../services/closureDateService'
 import type { ClosureDate } from '../../../services/closureDateService'
 import { timeLabel } from '../times'
+import { DeleteExceptionDialog } from './DeleteExceptionDialog'
 import { ExceptionDialog } from './ExceptionDialog'
 
 /** "Monday, 4 January 2027". UTC on both sides, so the day never shifts with the browser's time zone. */
@@ -21,11 +22,13 @@ const closedLabel = (closure: ClosureDate) =>
     ? 'Entire day'
     : closure.periods.map((p) => `${timeLabel(p.from)} – ${timeLabel(p.to)}`).join(', ')
 
-/** Settings → General: the dates the company is closed, apart from the weekly schedule. Saved as they are added. */
+/** Settings → General: the dates the company is closed, apart from the weekly schedule. Saved on their own. */
 export function ExceptionsCard() {
   const [closures, setClosures] = useState<ClosureDate[] | null>(null)
   const [problem, setProblem] = useState('')
-  const [adding, setAdding] = useState(false)
+  // The dialog that is open, if any. 'new' adds an exception.
+  const [editing, setEditing] = useState<ClosureDate | 'new' | null>(null)
+  const [deleting, setDeleting] = useState<ClosureDate | null>(null)
   // Raised to read the list again, after a save or a failed load.
   const [version, setVersion] = useState(0)
 
@@ -53,7 +56,7 @@ export function ExceptionsCard() {
             Specific dates and times your branches are closed. A date is removed once it has passed.
           </p>
         </div>
-        <Button variant="secondary" size="sm" onClick={() => setAdding(true)}>
+        <Button variant="secondary" size="sm" onClick={() => setEditing('new')}>
           <Plus size={16} aria-hidden />
           Add exception
         </Button>
@@ -82,7 +85,10 @@ export function ExceptionsCard() {
             <tr className="h-10">
               <th className="w-72 px-5">Date</th>
               <th className="w-[360px]">Closed</th>
-              <th className="pr-5">Remarks</th>
+              <th>Remarks</th>
+              <th className="w-28 pr-5">
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
           </thead>
           <tbody className="text-sm">
@@ -90,18 +96,47 @@ export function ExceptionsCard() {
               <tr key={closure.id} className="h-14 border-t border-line-subtle align-middle">
                 <td className="px-5 py-3 font-medium">{dateLabel(closure.date)}</td>
                 <td className="py-3 pr-4">{closedLabel(closure)}</td>
-                <td className="py-3 pr-5 break-words text-content-secondary">{closure.remarks || '—'}</td>
+                <td className="py-3 pr-4 break-words text-content-secondary">{closure.remarks || '—'}</td>
+                <td className="pr-5">
+                  <div className="flex justify-end gap-1">
+                    <IconButton
+                      icon={Pencil}
+                      label={`Edit ${dateLabel(closure.date)}`}
+                      size="sm"
+                      onClick={() => setEditing(closure)}
+                    />
+                    <IconButton
+                      icon={Trash2}
+                      label={`Delete ${dateLabel(closure.date)}`}
+                      size="sm"
+                      onClick={() => setDeleting(closure)}
+                    />
+                  </div>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
 
-      {adding && (
+      {editing && (
         <ExceptionDialog
-          onClose={() => setAdding(false)}
+          closure={editing === 'new' ? undefined : editing}
+          onClose={() => setEditing(null)}
           onSaved={() => {
-            setAdding(false)
+            setEditing(null)
+            setVersion((v) => v + 1)
+          }}
+        />
+      )}
+
+      {deleting && (
+        <DeleteExceptionDialog
+          closure={deleting}
+          label={dateLabel(deleting.date)}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            setDeleting(null)
             setVersion((v) => v + 1)
           }}
         />

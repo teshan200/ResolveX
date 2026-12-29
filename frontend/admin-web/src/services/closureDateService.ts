@@ -25,3 +25,8 @@ export const listClosureDates = () => authedJson<ClosureDate[]>(API_BASE_URL, 'G
 
 export const createClosureDate = (input: ClosureDateInput) =>
   authedJson<ClosureDate>(API_BASE_URL, 'POST', PATH, input)
+
+export const updateClosureDate = (id: string, input: ClosureDateInput) =>
+  authedJson<ClosureDate>(API_BASE_URL, 'PUT', `${PATH}/${id}`, input)
+
+export const deleteClosureDate = (id: string) => authedJson<void>(API_BASE_URL, 'DELETE', `${PATH}/${id}`)
