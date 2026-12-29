@@ -310,3 +310,28 @@ The schema user comes from `db/init/04-sla.sql` (apply it by hand on an existing
 - **Roles:** `SUPER_ADMIN`, `TENANT_ADMIN`, `BRANCH_MANAGER`, `STAFF`.
 - **Logging:** never log passwords, tokens or other secrets.
 - **Packages:** `com.resolvex.<service>`, with `controller`, `service`, `repository`, request/response objects and `common`.
+
+## Password reset, plans and payments (tenant-service)
+
+- `POST /api/v1/password-resets` `{email}` always answers 202. `POST /api/v1/password-resets/confirm` `{token, password}` uses the one-time link (valid 1 hour).
+- `GET /api/v1/subscription`, `POST /api/v1/subscription/trial` `{planId, outlets}` and `POST /api/v1/subscription/checkout` `{planId, outlets, address, city}` are for `TENANT_ADMIN`. The 14-day trial is run by ResolveX and needs no card (PayHere's sandbox cannot delay a first charge). Checkout returns the signed fields for PayHere's monthly (recurring) payment.
+- `POST /public/v1/payhere/notify` is called by PayHere. Only a correctly signed notification makes a subscription `ACTIVE`.
+
+To test payments, put `PAYHERE_MERCHANT_ID` and `PAYHERE_MERCHANT_SECRET` (sandbox) in `tenant-service/.env`, open a tunnel to port 8081 and set `PAYHERE_NOTIFY_URL=https://<tunnel>/public/v1/payhere/notify`. Without a tunnel the payment goes through but is never confirmed. A company is blocked (HTTP 402 from tenant-service, and a subscribe screen in the web app) when its trial has ended, its subscription is cancelled, or a payment has been failing for 7 days. `GET /api/v1/subscription/access` tells any member where they stand. Administrators are emailed 3 days before a trial ends. The org, feedback and SLA services do not check the subscription yet.
+
+Emails (verification, invitation, password reset) are only written to the log unless `MAIL_MODE=smtp` and the `SPRING_MAIL_*` settings are set.
+
+`GET /api/v1/subscription/payments` lists a company's PayHere payments, and `POST /api/v1/subscription/cancel` stops future charges (the paid month stays usable). Cancelling needs a PayHere API key: create one under Settings > API Keys with "Automated Charging API" and set `PAYHERE_APP_ID` and `PAYHERE_APP_SECRET` in `tenant-service/.env`. When a company subscribes again, the subscription it replaces is cancelled automatically.
+
+## First super admin (tenant-service)
+
+There is no public way to become a super admin. To create the first one, add these to `tenant-service/.env`, start the service once, then **delete `SUPERADMIN_PASSWORD`**:
+
+```
+SUPERADMIN_EMAIL=an email that is not used by any company account
+SUPERADMIN_PASSWORD=a password you choose
+SUPERADMIN_NAME=Platform Admin
+```
+
+The login is created in Asgardeo and the account belongs to a special "ResolveX Platform" company (`tenants.platform = true`), which is not a customer. Nothing happens once a super admin exists.
+

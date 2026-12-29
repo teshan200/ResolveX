@@ -2,7 +2,7 @@ import { CircleDot, Clock, Inbox, TriangleAlert } from 'lucide-react'
 import type { SlaState, TicketPriority } from '../../components/ui'
 import type { EscalationKpi } from '../escalation/components/EscalationKpiCards'
 
-// Sample data for the tenant admin Dashboard, Feedback forms, QR codes, Billing & plan and Settings
+// Sample data for the tenant admin Dashboard, Feedback forms, QR codes and Settings
 // tabs, taken from the Figma frames. No backend is connected.
 
 // ---- Dashboard -------------------------------------------------------------------------------
@@ -136,40 +136,7 @@ export const qrChipCounts = { all: 46, enabled: 43, disabled: 3 }
 export const qrPageCount = 13
 export const totalQrCodes = 46
 
-// ---- Billing & plan --------------------------------------------------------------------------
-
-export interface Invoice {
-  id: string
-  date: string
-  amount: string
-  status: 'Upcoming' | 'Paid' | 'Failed'
-}
-
-export const invoices: Invoice[] = [
-  { id: 'INV-2026-1102', date: '2 Nov 2026', amount: 'LKR 71,000', status: 'Upcoming' },
-  { id: 'INV-2026-1002', date: '2 Oct 2026', amount: 'LKR 0 · trial', status: 'Paid' },
-  { id: 'INV-2026-0918', date: '18 Sep 2026', amount: 'LKR 0 · trial', status: 'Paid' },
-]
-
 // ---- Settings --------------------------------------------------------------------------------
-
-export interface ScheduleDay {
-  day: string
-  /** True when the branches are closed on this day. */
-  holiday: boolean
-  open: string
-  close: string
-}
-
-export const defaultSchedule: ScheduleDay[] = [
-  { day: 'Monday', holiday: false, open: '09:00 AM', close: '10:00 PM' },
-  { day: 'Tuesday', holiday: false, open: '09:00 AM', close: '10:00 PM' },
-  { day: 'Wednesday', holiday: false, open: '09:00 AM', close: '10:00 PM' },
-  { day: 'Thursday', holiday: false, open: '09:00 AM', close: '10:00 PM' },
-  { day: 'Friday', holiday: false, open: '09:00 AM', close: '10:00 PM' },
-  { day: 'Saturday', holiday: false, open: '10:00 AM', close: '10:00 PM' },
-  { day: 'Sunday', holiday: false, open: '10:00 AM', close: '10:00 PM' },
-]
 
 export const brandSwatches = [
   { hex: '#155E54', cssVar: 'var(--color-brand)' },

@@ -97,11 +97,11 @@ export function ChoosePlanPage() {
         <Info size={20} className="mt-0.5 shrink-0 text-info-fg" />
         <div className="flex flex-col gap-0.5">
           <p className="text-sm leading-5 font-semibold text-info-fg">
-            Every plan starts with a 14-day free trial
+            New companies can try any plan free for 14 days
           </p>
           <p className="text-[13px] leading-4.5 text-content-secondary">
-            No charge today. We’ll remind you 3 days before your trial ends. Upgrade,
-            downgrade or cancel anytime.
+            Choose a plan first, then start the free trial or pay on the next step. We’ll
+            remind you 3 days before a trial ends.
           </p>
         </div>
       </div>

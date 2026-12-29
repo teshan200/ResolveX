@@ -1,8 +1,11 @@
+import { useEffect, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { OrderSummary } from '../features/payment/OrderSummary'
 import { PaymentForm } from '../features/payment/PaymentForm'
 import { OnboardingLayout } from '../layout/OnboardingLayout'
 import { getPlan } from '../services/planService'
+import { fetchSubscription } from '../services/subscriptionService'
+import type { CouponQuote } from '../services/subscriptionService'
 import type { PlanId } from '../types/plan'
 
 interface PaymentState {
@@ -13,6 +16,14 @@ interface PaymentState {
 export function PaymentPage() {
   const navigate = useNavigate()
   const state = useLocation().state as PaymentState | null
+  const [trialAvailable, setTrialAvailable] = useState(false)
+  const [quote, setQuote] = useState<CouponQuote | null>(null)
+
+  useEffect(() => {
+    fetchSubscription()
+      .then((subscription) => setTrialAvailable(subscription.status === 'NONE'))
+      .catch(() => setTrialAvailable(false))
+  }, [])
 
   if (!state) return <Navigate to="/choose-plan" replace />
 
@@ -25,7 +36,9 @@ export function PaymentPage() {
           Complete your setup
         </h1>
         <p className="text-base leading-6 text-content-secondary">
-          Start your 14-day free trial of {plan.name}. You won’t be charged today.
+          {trialAvailable
+            ? `Try ${plan.name} free for 14 days, or subscribe now.`
+            : `Subscribe to the ${plan.name} plan.`}
         </p>
       </div>
 
@@ -33,10 +46,13 @@ export function PaymentPage() {
         <PaymentForm
           planId={state.planId}
           outlets={state.outlets}
+          trialAvailable={trialAvailable}
+          quote={quote}
+          onQuote={setQuote}
           onBack={() => navigate('/choose-plan')}
-          onSuccess={() => navigate('/onboarding-success', { state })}
+          onTrialStarted={() => navigate('/onboarding-success')}
         />
-        <OrderSummary plan={plan} outlets={state.outlets} />
+        <OrderSummary plan={plan} outlets={state.outlets} trialAvailable={trialAvailable} quote={quote} />
       </div>
     </OnboardingLayout>
   )

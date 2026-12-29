@@ -52,12 +52,23 @@ class QuestionRulesTests {
 	}
 
 	@Test
-	void everyOneOfTheEightTypesIsAccepted() {
+	void everyOneOfTheTypesIsAccepted() {
 		List<FormQuestion> all = List.of(q("a", "rating", "x"), q("b", "text", "x"), q("c", "choice", "x", "1", "2"),
 				q("d", "dropdown", "x", "1", "2"), q("e", "tiles", "x", "1", "2"), q("f", "photo", "x"),
-				q("g", "contact", "x"), new FormQuestion("h", "section", "x", false, List.of()));
+				q("g", "contact", "x"), q("i", "feedback", "x"), new FormQuestion("h", "section", "x", false, List.of()));
 		assertDoesNotThrow(() -> QuestionRules.checkPublishable("All types", all));
-		assertEquals(8, QuestionType.values().length);
+		assertEquals(9, QuestionType.values().length);
+	}
+
+	@Test
+	void theFeedbackQuestionMustBeThereOnceAndRequired() {
+		FormQuestion feedback = q("f", "feedback", "Your feedback");
+		assertDoesNotThrow(() -> QuestionRules.checkFeedback(List.of(q("q1", "rating", "x"), feedback)));
+		for (List<FormQuestion> wrong : List.of(List.of(q("q1", "rating", "x")),
+				List.of(feedback, q("g", "feedback", "Again")),
+				List.of(new FormQuestion("f", "feedback", "Your feedback", false, List.of())))) {
+			assertThrows(ApiException.class, () -> QuestionRules.checkFeedback(wrong));
+		}
 	}
 
 	@Test

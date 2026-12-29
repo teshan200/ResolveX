@@ -75,7 +75,7 @@ export function PlanCard({ plan, onSelect }: PlanCardProps) {
         className="w-full"
         onClick={onSelect}
       >
-        Start 14-day trial
+        Choose Plan
       </Button>
     </div>
   )

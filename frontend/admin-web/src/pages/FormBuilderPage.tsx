@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Copy, Eye, GitBranch, GripVertical, History, Plus, Send, Trash2, X } from 'lucide-react'
+import { Copy, Eye, GripVertical, History, Plus, Send, Trash2, X } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AlertBanner, Button, Input, Toggle } from '../components/ui'
 import { cn } from '../components/ui/cn'
 import { AnswerPreview } from '../features/tenant-admin/AnswerPreview'
 import { FormPreview, VersionHistory } from '../features/tenant-admin/FormDialogs'
-import { choiceTypes, paletteTypes, questionTypes } from '../features/tenant-admin/builder'
+import { choiceTypes, feedbackQuestion, paletteTypes, questionTypes } from '../features/tenant-admin/builder'
 import type { Question, QuestionType } from '../features/tenant-admin/builder'
 import { useBreadcrumb } from '../layout/breadcrumb'
 import { ApiError } from '../services/api'
@@ -70,7 +70,12 @@ function autosavedText(iso: string) {
 
 const contentOf = (detail: FormDetail): FormContent => {
   const editing = detail.draft ?? detail.live
-  return { name: editing?.name ?? 'Untitled form', questions: editing?.questions ?? [] }
+  const questions = editing?.questions ?? []
+  return {
+    name: editing?.name ?? 'Untitled form',
+    // A version published before the feedback widget existed gets it here, and keeps it from the next save on.
+    questions: questions.some((q) => q.type === 'feedback') ? questions : [...questions, feedbackQuestion],
+  }
 }
 
 /**
@@ -350,11 +355,11 @@ function FormBuilder({ initial }: { initial: FormDetail }) {
                 <p className="text-base leading-6 font-medium">{q.text}</p>
                 <AnswerPreview q={q} />
               </div>
-              {q.id === selectedId && (
+              {/* The feedback widget has no actions: it stays on every form, once. */}
+              {q.id === selectedId && q.type !== 'feedback' && (
                 <div className="flex shrink-0 flex-col gap-1">
                   {[
                     { icon: Copy, label: 'Duplicate question', onClick: () => duplicate(q) },
-                    { icon: GitBranch, label: 'Add condition', onClick: undefined },
                     { icon: Trash2, label: 'Delete question', onClick: () => remove(q.id) },
                   ].map(({ icon: Icon, label, onClick }) => (
                     <button
@@ -364,7 +369,7 @@ function FormBuilder({ initial }: { initial: FormDetail }) {
                       title={label}
                       onClick={(e) => {
                         e.stopPropagation()
-                        onClick?.()
+                        onClick()
                       }}
                       className="flex size-8 cursor-pointer items-center justify-center rounded-md text-content-tertiary hover:bg-muted"
                     >
@@ -427,7 +432,7 @@ function FormBuilder({ initial }: { initial: FormDetail }) {
                   </button>
                 </div>
               )}
-              {selected.type !== 'section' && (
+              {selected.type !== 'section' && selected.type !== 'feedback' && (
                 <Toggle checked={selected.required} onChange={(required) => update(selected.id, { required })} label="Required" />
               )}
             </>

@@ -4,7 +4,7 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * The eight question types of the form builder. {@code wire} is the value the admin web app uses
+ * The question types of the form builder. {@code wire} is the value the admin web app uses
  * ({@code builder.ts}) and the value stored in the questions JSON.
  */
 public enum QuestionType {
@@ -23,7 +23,10 @@ public enum QuestionType {
 
 	CONTACT("contact", false),
 
-	SECTION("section", false);
+	SECTION("section", false),
+
+	/** The free-text question every form has exactly once, always required. Answered like {@link #TEXT}. */
+	FEEDBACK("feedback", false);
 
 	private final String wire;
 

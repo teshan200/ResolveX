@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
+import { AfterSignIn } from '../auth/AfterSignIn'
 import { AuthMessage } from '../auth/AuthMessage'
 import { useAuth } from '../auth/useAuth'
 import { AuthLayout } from '../layout/AuthLayout'
-import { accessProblem, areaForRole } from '../services/meService'
+import { accessProblem } from '../services/meService'
 
 function Stopped({ title, message }: { title: string; message: string }) {
   return (
@@ -54,7 +55,7 @@ export function AuthCallbackPage() {
     case 'ready': {
       const problem = accessProblem(auth.me)
       if (problem) return <AuthMessage title={problem.title} message={problem.message} actions />
-      return <Navigate to={areaForRole(auth.me.role) ?? '/login'} replace />
+      return <AfterSignIn me={auth.me} />
     }
   }
 }

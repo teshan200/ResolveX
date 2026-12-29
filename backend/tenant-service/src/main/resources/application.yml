@@ -43,8 +43,23 @@ resolvex:
     # smtp = send real email; also set the spring.mail.* connection settings.
     mode: ${MAIL_MODE:log}
     from: ${MAIL_FROM:no-reply@resolvex.local}
+  superadmin:
+    # Only used while no super admin exists. Remove the password from .env after the first start.
+    email: ${SUPERADMIN_EMAIL:}
+    password: ${SUPERADMIN_PASSWORD:}
+    name: ${SUPERADMIN_NAME:Platform Admin}
+  payhere:
+    # Sandbox by default. The secret lives only in .env; notify-url must be reachable from the internet.
+    merchant-id: ${PAYHERE_MERCHANT_ID:}
+    merchant-secret: ${PAYHERE_MERCHANT_SECRET:}
+    checkout-url: ${PAYHERE_CHECKOUT_URL:https://sandbox.payhere.lk/pay/checkout}
+    notify-url: ${PAYHERE_NOTIFY_URL:http://localhost:8081/public/v1/payhere/notify}
+    # Only for cancelling subscriptions: PayHere > Settings > API Keys.
+    api-url: ${PAYHERE_API_URL:https://sandbox.payhere.lk/merchant/v1}
+    app-id: ${PAYHERE_APP_ID:}
+    app-secret: ${PAYHERE_APP_SECRET:}
   verification:
-    frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}
+    frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5174}
     token-ttl: 24h
     resend-cooldown: 45s
 

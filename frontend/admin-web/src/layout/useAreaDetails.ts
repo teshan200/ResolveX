@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { getCompanies } from '../services/companyService'
 import { getMyBranch, listBranches } from '../services/orgService'
 import type { NavArea } from './navigation'
 
@@ -13,6 +14,8 @@ const initialsOf = (name: string) =>
     .join('')
 
 /**
+ * A Super Admin gets their own name and the real number of companies.
+ *
  * The area with the signed-in person's real details: their name and company (tenant-service, GET /me), plus the
  * branch of a Branch Manager or the number of branches for a Tenant Admin (org-service). Other areas are returned
  * as they are.
@@ -22,6 +25,8 @@ export function useAreaDetails(area: NavArea): NavArea {
   const { pathname } = useLocation()
   const isBranch = area.basePath === '/branch'
   const isTenant = area.basePath === '/tenant'
+  const isPlatform = area.basePath === '/super-admin'
+  const [companyCount, setCompanyCount] = useState<number | null>(null)
   const [branchName, setBranchName] = useState<string | null>(null)
   const [branchCount, setBranchCount] = useState<number | null>(null)
 
@@ -40,11 +45,32 @@ export function useAreaDetails(area: NavArea): NavArea {
       .catch(() => setBranchCount(null))
   }, [isTenant, pathname])
 
-  if (!isBranch && !isTenant) return area
+  // Read again on each page change, so the number follows companies that were just deleted or registered.
+  useEffect(() => {
+    if (!isPlatform) return
+    getCompanies({ search: '', filter: 'All', page: 1 })
+      .then((list) => setCompanyCount(list.counts.All))
+      .catch(() => setCompanyCount(null))
+  }, [isPlatform, pathname])
+
+  if (!isBranch && !isTenant && !isPlatform) return area
 
   const me = auth.status === 'ready' ? auth.me : null
   const person = me?.name || me?.email || 'Loading…'
   const company = me?.tenant?.name
+
+  if (isPlatform) {
+    return {
+      ...area,
+      user: { ...area.user, initials: me ? initialsOf(person) : '', name: person },
+      sections: area.sections.map((section) => ({
+        ...section,
+        items: section.items.map((item) =>
+          item.path === 'companies' ? { ...item, count: companyCount ?? undefined } : item,
+        ),
+      })),
+    }
+  }
 
   const workspaceName = isBranch ? (branchName ?? 'Loading…') : (company ?? 'Loading…')
   const initialsSource = isBranch ? branchName : company

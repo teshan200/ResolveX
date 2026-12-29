@@ -54,6 +54,10 @@ public class TenantUser {
 	@Column(name = "email_verified_at")
 	private Instant emailVerifiedAt;
 
+	/** Written only by TenantUserRepository.seen, so that saving a user never rewinds it. */
+	@Column(name = "last_seen_at", insertable = false, updatable = false)
+	private Instant lastSeenAt;
+
 	protected TenantUser() {
 	}
 
@@ -143,6 +147,10 @@ public class TenantUser {
 
 	public UserStatus getStatus() {
 		return this.status;
+	}
+
+	public Instant getLastSeenAt() {
+		return this.lastSeenAt;
 	}
 
 	public Instant getCreatedAt() {

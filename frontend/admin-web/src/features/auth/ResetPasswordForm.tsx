@@ -14,6 +14,7 @@ export function ResetPasswordForm() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const inviteToken = searchParams.get('token')
+  const resetToken = searchParams.get('reset')
   const [showPassword, setShowPassword] = useState(false)
 
   const {
@@ -33,12 +34,13 @@ export function ResetPasswordForm() {
 
   const onSubmit = async (values: ResetPasswordFormValues) => {
     try {
-      await resetPassword(values.password, inviteToken)
+      await resetPassword(values.password, inviteToken, resetToken)
       navigate('/login')
     } catch (error) {
-      // An invitation link can be used once, can expire, and the password can be refused: say which.
+      // A link can be used once, can expire, and the password can be refused: say which.
       const problem = error instanceof ApiError ? error : null
       setError('password', {
+        type: 'custom',
         message: problem?.fieldErrors.password ?? problem?.fieldErrors.token ?? problem?.message ?? 'Something went wrong. Please try again.',
       })
     }

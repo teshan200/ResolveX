@@ -1,4 +1,4 @@
-import { dineInDraft } from '../features/tenant-admin/builder'
+import { dineInDraft, feedbackQuestion } from '../features/tenant-admin/builder'
 import type { Question } from '../features/tenant-admin/builder'
 import { feedbackForms as sampleForms } from '../features/tenant-admin/mocks'
 import type { FormStatus } from '../features/tenant-admin/mocks'
@@ -273,7 +273,7 @@ async function mockCreateForm(): Promise<FormDetail> {
     id: `mock-form-${mockNext++}`,
     status: 'Draft',
     active: true,
-    draft: mockVersion(1, 'Draft', { name: 'Untitled form', questions: [] }, now),
+    draft: mockVersion(1, 'Draft', { name: 'Untitled form', questions: [feedbackQuestion] }, now),
     live: null,
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),

@@ -28,6 +28,7 @@ function SuspendForm({ companyName, userCount, onClose, onConfirm }: SuspendTena
   const [confirmation, setConfirmation] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [showError, setShowError] = useState(false)
+  const [failure, setFailure] = useState('')
 
   const phrase = companyName.toUpperCase()
   const confirmed = confirmation.trim().toUpperCase() === phrase
@@ -38,8 +39,13 @@ function SuspendForm({ companyName, userCount, onClose, onConfirm }: SuspendTena
       return
     }
     setSubmitting(true)
-    await onConfirm({ reason, notifyAdmins })
-    setSubmitting(false)
+    setFailure('')
+    try {
+      await onConfirm({ reason, notifyAdmins })
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : 'Something went wrong. Please try again.')
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -64,9 +70,9 @@ function SuspendForm({ companyName, userCount, onClose, onConfirm }: SuspendTena
       }
     >
       <p className="text-sm leading-5 text-content-secondary">
-        {userCount.toLocaleString('en-US')} users lose access immediately and public QR forms show
-        an “unavailable” page. Data is kept and SLA history is preserved. You can reactivate at any
-        time.
+        {userCount.toLocaleString('en-US')} users lose access immediately. Public QR forms stay open
+        for now, and suspending does not stop PayHere charging. Data is kept and you can reactivate at
+        any time.
       </p>
       <div className="flex flex-col gap-4">
         <Select
@@ -89,6 +95,11 @@ function SuspendForm({ companyName, userCount, onClose, onConfirm }: SuspendTena
           onChange={(event) => setConfirmation(event.target.value)}
         />
       </div>
+      {failure && (
+        <p role="alert" className="text-[13px] leading-4.5 text-danger-text">
+          {failure}
+        </p>
+      )}
     </Modal>
   )
 }

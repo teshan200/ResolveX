@@ -1,9 +1,8 @@
-import { Download, MoreHorizontal, Plus } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import {
   Button,
   FilterChip,
-  IconButton,
   PageHeader,
   Pagination,
   SearchField,
@@ -18,11 +17,6 @@ import type { Company, CompanyFilter, CompanyList } from '../types/company'
 
 const FILTERS: CompanyFilter[] = ['All', 'Active', 'Trial', 'Past due', 'Suspended', 'Pending']
 const PAGE_SIZE = 10
-
-const matchesFilter = (company: Company, filter: CompanyFilter) =>
-  filter === 'All' ||
-  company.status === filter ||
-  (filter === 'Pending' && company.status === 'Pending verification')
 
 const sortValue = (company: Company, key: string): string | number => {
   switch (key) {
@@ -53,9 +47,6 @@ const columns: Column<Company>[] = [
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm leading-5 font-medium">{company.name}</span>
-          <span className="truncate text-xs leading-4 text-content-tertiary">
-            {company.domain} · {company.city}
-          </span>
         </span>
       </>
     ),
@@ -92,7 +83,7 @@ const columns: Column<Company>[] = [
   {
     key: 'price',
     header: 'Plan price',
-    width: 100,
+    width: 130,
     sortable: true,
     render: (company) =>
       company.planPrice === null ? (
@@ -106,24 +97,11 @@ const columns: Column<Company>[] = [
   {
     key: 'lastActivity',
     header: 'Last activity',
-    width: 130,
+    width: 180,
     render: (company) => (
       <span className="truncate text-[13px] leading-4.5 text-content-secondary">
         {company.lastActivity}
       </span>
-    ),
-  },
-  {
-    key: 'actions',
-    header: '',
-    width: 52,
-    render: (company) => (
-      <IconButton
-        icon={MoreHorizontal}
-        label={`More actions for ${company.name}`}
-        size="sm"
-        onClick={(event) => event.preventDefault()}
-      />
     ),
   },
 ]
@@ -135,28 +113,34 @@ export function CompaniesPage() {
   const [sort, setSort] = useState<SortState | undefined>()
   const [page, setPage] = useState(1)
 
-  useEffect(() => {
-    getCompanies().then(setList)
-  }, [])
+  const [error, setError] = useState('')
 
+  useEffect(() => {
+    let current = true
+    getCompanies({ search, filter, page })
+      .then((result) => {
+        if (!current) return
+        setList(result)
+        setError('')
+      })
+      .catch((failure: Error) => current && setError(failure.message))
+    // A slower, older answer must not replace a newer one.
+    return () => {
+      current = false
+    }
+  }, [search, filter, page])
+
+  // The server searches, filters and pages; sorting orders the page on screen.
   const rows = useMemo(() => {
-    const query = search.trim().toLowerCase()
-    const filtered = (list?.companies ?? []).filter(
-      (company) =>
-        matchesFilter(company, filter) &&
-        (!query ||
-          [company.name, company.domain, company.id].some((value) =>
-            value.toLowerCase().includes(query),
-          )),
-    )
-    if (!sort) return filtered
+    const companies = list?.companies ?? []
+    if (!sort) return companies
     const direction = sort.direction === 'asc' ? 1 : -1
-    return [...filtered].sort((a, b) => {
+    return [...companies].sort((a, b) => {
       const left = sortValue(a, sort.key)
       const right = sortValue(b, sort.key)
       return (left < right ? -1 : left > right ? 1 : 0) * direction
     })
-  }, [list, filter, search, sort])
+  }, [list, sort])
 
   const toggleSort = (key: string) =>
     setSort((current) =>
@@ -165,7 +149,7 @@ export function CompaniesPage() {
         : { key, direction: 'asc' },
     )
 
-  const total = search.trim() ? rows.length : (list?.counts[filter] ?? 0)
+  const total = list?.total ?? 0
   const start = (page - 1) * PAGE_SIZE + 1
   const summary = rows.length
     ? `Showing ${start}–${start + rows.length - 1} of ${total} ${total === 1 ? 'company' : 'companies'}`
@@ -182,16 +166,10 @@ export function CompaniesPage() {
         title="Companies"
         description="Every tenant on the platform. Data is isolated per tenant (SaaS-07…10)."
         actions={
-          <>
-            <Button variant="outline" className="font-semibold!">
-              <Download size={18} />
-              Export
-            </Button>
-            <Button className="font-semibold!">
-              <Plus size={18} />
-              Create tenant
-            </Button>
-          </>
+          <Button variant="outline" className="font-semibold!">
+            <Download size={18} />
+            Export
+          </Button>
         }
       />
 
@@ -209,7 +187,7 @@ export function CompaniesPage() {
         </div>
         <SearchField
           className="w-65"
-          placeholder="Search company, domain, tenant ID…"
+          placeholder="Search company or admin…"
           value={search}
           onChange={(event) => {
             setSearch(event.target.value)
@@ -233,7 +211,7 @@ export function CompaniesPage() {
           onSort={toggleSort}
           empty={
             <p className="px-4 py-10 text-center text-sm leading-5 text-content-secondary">
-              {list ? 'No companies match these filters.' : 'Loading companies…'}
+              {error || (list ? 'No companies match these filters.' : 'Loading companies…')}
             </p>
           }
         />

@@ -1,11 +1,44 @@
-import { useState } from 'react'
 import { Activity, CircleAlert, CircleCheck, CircleDot, CreditCard, Download, Layers, Mail, Pencil, RotateCw } from 'lucide-react'
-import { useSearchParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { AlertBanner, Button, IconButton, StatusPill, Tag } from '../components/ui'
 import { cn } from '../components/ui/cn'
 import { downloadCsv, exportFilename, reportToCsv } from '../features/export/csv'
-import { invoices } from '../features/tenant-admin/mocks'
-import type { Invoice } from '../features/tenant-admin/mocks'
+import { listBranches } from '../services/orgService'
+import { formatLkr, getPlan } from '../services/planService'
+import { cancelSubscription, fetchPayments, fetchSubscription } from '../services/subscriptionService'
+import type { Payment, Subscription } from '../services/subscriptionService'
+
+interface Invoice {
+  id: string
+  date: string
+  amount: string
+  status: 'Upcoming' | 'Paid' | 'Failed'
+}
+
+const statusLabels: Record<Subscription['status'], string> = {
+  NONE: 'No plan',
+  TRIALING: 'Free trial',
+  TRIAL_EXPIRED: 'Trial ended',
+  ACTIVE: 'Active',
+  PAST_DUE: 'Past due · grace period',
+  CANCELLED: 'Cancelled',
+}
+
+function day(value: string | null) {
+  return value
+    ? new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+    : '—'
+}
+
+function Row({ label, value, danger = false }: { label: string; value: string; danger?: boolean }) {
+  return (
+    <div className="flex text-[13px] leading-4.5">
+      <p className="flex-1 text-content-secondary">{label}</p>
+      <p className={cn('font-semibold whitespace-nowrap', danger && 'text-danger-fg')}>{value}</p>
+    </div>
+  )
+}
 
 const head =
   'flex h-10 items-center gap-1 border-b border-line bg-canvas px-4 text-xs leading-4 font-semibold whitespace-nowrap text-content-secondary'
@@ -42,23 +75,75 @@ function InvoiceStatus({ status }: { status: Invoice['status'] }) {
   )
 }
 
-/**
- * Tenant admin "Billing & plan" tab (Figma nodes 46:10121 and 46:10597). Sample data, no payment gateway.
- * Open it with ?payment=failed to see the "Payment failed" state; "Update card" and "Retry payment" then simulate a fix.
- */
+/** Tenant admin "Billing & plan" tab (Figma nodes 46:10121 and 46:10597). The card itself is kept by PayHere. */
 export function BillingPage() {
-  const [params] = useSearchParams()
-  const [failed, setFailed] = useState(params.get('payment') === 'failed')
+  const navigate = useNavigate()
+  const [subscription, setSubscription] = useState<Subscription | null>(null)
+  const [payments, setPayments] = useState<Payment[]>([])
+  // null when org-service cannot be asked: the plan's allowance is still shown.
+  const [outletsUsed, setOutletsUsed] = useState<number | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
 
-  const shown = invoices.map((i) => (failed && i.status === 'Upcoming' ? { ...i, status: 'Failed' as const } : i))
-  const fix = () => setFailed(false)
+  const fail = (reason: unknown) => setError(reason instanceof Error ? reason.message : 'Something went wrong')
+
+  useEffect(() => {
+    Promise.all([fetchSubscription(), fetchPayments()])
+      .then(([current, history]) => {
+        setSubscription(current)
+        setPayments(history)
+      })
+      .catch(fail)
+    listBranches()
+      .then((branches) => setOutletsUsed(branches.total))
+      .catch(() => setOutletsUsed(null))
+  }, [])
+
+  if (!subscription) {
+    return <p className="text-sm text-content-secondary">{error ?? 'Loading…'}</p>
+  }
+
+  const cancel = async () => {
+    setError(null)
+    setCancelling(true)
+    try {
+      setSubscription(await cancelSubscription())
+      setConfirming(false)
+    } catch (reason) {
+      fail(reason)
+    }
+    setCancelling(false)
+  }
+
+  const plan = subscription.planId ? getPlan(subscription.planId) : null
+  const outlets = subscription.outlets ?? 0
+  const extra = plan ? Math.max(0, outlets - plan.includedOutlets) : 0
+  const price = subscription.amount === null ? '—' : formatLkr(subscription.amount)
+  const active = subscription.status === 'ACTIVE'
+  const failed = subscription.status === 'PAST_DUE'
+  const card = payments.find((payment) => payment.status === 'PAID' && payment.cardLast4)
+  const used = outletsUsed === null || outlets === 0 ? 0 : Math.min(100, Math.round((outletsUsed / outlets) * 100))
+  const choosePlan = () => navigate('/choose-plan')
+  // PayHere cannot change a running subscription; it is cancelled and a new one started.
+  const changeHint = active ? 'Cancel the subscription first to change plan' : undefined
+
+  const invoices: Invoice[] = [
+    ...(active ? [{ id: 'Next payment', date: day(subscription.paidUntil), amount: price, status: 'Upcoming' as const }] : []),
+    ...payments.map((payment) => ({
+      id: payment.id,
+      date: day(payment.date),
+      amount: formatLkr(payment.amount),
+      status: payment.status === 'PAID' ? ('Paid' as const) : ('Failed' as const),
+    })),
+  ]
 
   const downloadInvoice = (i: Invoice) =>
     downloadCsv(
-      exportFilename(i.id),
+      exportFilename(`invoice-${i.id}`),
       reportToCsv({
         title: `Invoice ${i.id}`,
-        meta: [['Company', 'Spice Garden Holdings']],
+        meta: [['Company', subscription.companyName]],
         sections: [{ title: 'Invoice', columns: ['Invoice', 'Date', 'Amount', 'Status'], rows: [[i.id, i.date, i.amount, i.status]] }],
       }),
     )
@@ -70,18 +155,24 @@ export function BillingPage() {
           <h1 className="text-2xl leading-8 font-semibold tracking-[-0.12px]">Billing &amp; plan</h1>
           <p className="text-sm leading-5 text-content-secondary">Manage your subscription, usage and invoices.</p>
         </div>
-        <Button variant="outline" className="font-semibold!">
+        <Button variant="outline" className="font-semibold!" onClick={() => navigate('/#pricing')}>
           <Layers size={18} aria-hidden />
           Compare plans
         </Button>
       </header>
 
+      {error && (
+        <p role="alert" className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-fg">
+          {error}
+        </p>
+      )}
+
       {failed && (
         <AlertBanner
-          title="Payment failed — your grace period ends in 5 days"
-          description="We couldn’t charge Visa •••• 4242 for LKR 71,000 on 2 Nov. Update your card before 7 Nov to keep SLA alerts and escalations running."
-          action="Update card"
-          onAction={fix}
+          title="Payment failed — your grace period is running"
+          description="We couldn’t take your last payment. Subscribe again before access stops to keep SLA alerts and escalations running."
+          action="Pay now"
+          onAction={choosePlan}
         />
       )}
 
@@ -94,45 +185,81 @@ export function BillingPage() {
                 Past due · grace period
               </span>
             ) : (
-              <StatusPill tone="resolved" icon={CircleCheck}>
-                Active
+              <StatusPill tone={active ? 'resolved' : 'new'} icon={active ? CircleCheck : CircleDot}>
+                {statusLabels[subscription.status]}
               </StatusPill>
             )}
           </CardHeader>
           <div className="flex flex-col gap-4 p-5">
             <div className="flex items-baseline gap-2 whitespace-nowrap">
-              <p className="text-[30px] leading-[38px] font-semibold tracking-[-0.3px]">Enterprise</p>
-              <p className="text-sm leading-5 text-content-secondary">LKR 71,000 · 25 outlets included + 7 additional</p>
-            </div>
-            <div className="flex text-[13px] leading-4.5">
-              <p className="flex-1 text-content-secondary">Next invoice</p>
-              <p className={cn('font-semibold whitespace-nowrap', failed && 'text-danger-fg')}>
-                {failed ? 'LKR 71,000 · overdue since 2 Nov' : 'LKR 71,000 on 2 Dec 2026'}
-              </p>
-            </div>
-            <div className="flex text-[13px] leading-4.5">
-              <p className="flex-1 text-content-secondary">Trial</p>
-              <p className="font-semibold whitespace-nowrap">Ended 2 Nov 2026</p>
-            </div>
-            <div className="flex gap-2">
-              {failed ? (
-                <Button className="font-semibold!" onClick={fix}>
-                  <RotateCw size={18} aria-hidden />
-                  Retry payment
-                </Button>
-              ) : (
-                <Button className="font-semibold!">
-                  <Layers size={18} aria-hidden />
-                  Change plan
-                </Button>
+              <p className="text-[30px] leading-[38px] font-semibold tracking-[-0.3px]">{plan?.name ?? 'No plan'}</p>
+              {plan && (
+                <p className="text-sm leading-5 text-content-secondary">
+                  {price} · {extra > 0 ? `${plan.includedOutlets} outlets included + ${extra} additional` : `${outlets} outlets`}
+                </p>
               )}
-              <Button variant="ghost" className="font-semibold! text-content-secondary!">
-                Downgrade
-              </Button>
-              <Button variant="ghost" className="font-semibold! text-content-secondary!">
-                Cancel subscription
-              </Button>
             </div>
+            {subscription.status === 'CANCELLED' ? (
+              <Row label="Access until" value={day(subscription.paidUntil)} />
+            ) : (
+              <Row
+                label="Next invoice"
+                danger={failed}
+                value={active ? `${price} on ${day(subscription.paidUntil)}` : failed ? `${price} · overdue` : '—'}
+              />
+            )}
+            {subscription.trialEndsAt && (
+              <Row
+                label="Trial"
+                value={`${subscription.status === 'TRIALING' ? 'Ends' : 'Ended'} ${day(subscription.trialEndsAt)}`}
+              />
+            )}
+            {confirming ? (
+              <div className="flex flex-col gap-3 rounded-lg border border-danger-border bg-danger-bg p-4">
+                <p className="text-sm leading-5">
+                  No more charges will be made. You keep access until the month you paid for ends.
+                </p>
+                <div className="flex gap-2">
+                  <Button loading={cancelling} onClick={cancel}>
+                    Yes, cancel subscription
+                  </Button>
+                  <Button variant="outline" onClick={() => setConfirming(false)}>
+                    Keep it
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                {failed ? (
+                  <Button className="font-semibold!" onClick={choosePlan}>
+                    <RotateCw size={18} aria-hidden />
+                    Retry payment
+                  </Button>
+                ) : (
+                  <Button className="font-semibold!" disabled={active} title={changeHint} onClick={choosePlan}>
+                    <Layers size={18} aria-hidden />
+                    {active || plan ? 'Change plan' : 'Choose a plan'}
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  className="font-semibold! text-content-secondary!"
+                  disabled={active || !plan}
+                  title={changeHint}
+                  onClick={choosePlan}
+                >
+                  Downgrade
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="font-semibold! text-content-secondary!"
+                  disabled={!subscription.cancellable}
+                  onClick={() => setConfirming(true)}
+                >
+                  Cancel subscription
+                </Button>
+              </div>
+            )}
           </div>
         </section>
 
@@ -142,17 +269,19 @@ export function BillingPage() {
             <div className="flex flex-col gap-1.5">
               <div className="flex justify-between text-[13px] leading-4.5 whitespace-nowrap">
                 <p className="font-medium">Outlets</p>
-                <p className="text-content-secondary">32 · 25 included + 7 additional</p>
+                <p className="text-content-secondary">
+                  {outletsUsed === null ? `${outlets} in your plan` : `${outletsUsed} of ${outlets}`}
+                </p>
               </div>
               <div
                 role="progressbar"
                 aria-label="Outlets used"
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-valuenow={40}
+                aria-valuenow={used}
                 className="h-2 overflow-hidden rounded-full bg-muted"
               >
-                <div className="h-full rounded-full bg-brand" style={{ width: '40%' }} />
+                <div className="h-full rounded-full bg-brand" style={{ width: `${used}%` }} />
               </div>
             </div>
           </div>
@@ -170,22 +299,34 @@ export function BillingPage() {
           <CardHeader icon={CreditCard} title="Payment method" />
           <div className="flex flex-col gap-4 p-5">
             <div className={cn('flex items-center gap-3 rounded-lg p-4', failed ? 'bg-danger-bg' : 'bg-canvas')}>
-              <span className="flex h-[30px] w-11 shrink-0 items-center justify-center rounded-sm bg-inverse text-xs leading-4 font-semibold text-content-inverse">
-                VISA
-              </span>
-              <div className="min-w-0 flex-1 whitespace-nowrap">
-                <p className="text-sm leading-5 font-semibold">Visa •••• 4242</p>
-                {failed ? (
-                  <p className="text-xs leading-4 text-danger-fg">Declined · insufficient funds</p>
-                ) : (
-                  <p className="text-xs leading-4 text-content-tertiary">Expires 12/28</p>
-                )}
-              </div>
+              {card ? (
+                <>
+                  <span className="flex h-[30px] w-11 shrink-0 items-center justify-center rounded-sm bg-inverse text-xs leading-4 font-semibold text-content-inverse">
+                    {card.cardMethod}
+                  </span>
+                  <div className="min-w-0 flex-1 whitespace-nowrap">
+                    <p className="text-sm leading-5 font-semibold">•••• {card.cardLast4}</p>
+                    {card.cardExpiry && (
+                      <p className="text-xs leading-4 text-content-tertiary">Expires {card.cardExpiry}</p>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <p className="text-sm leading-5 text-content-secondary">
+                  {payments.length > 0 ? 'Your card is saved securely at PayHere.' : 'No card yet.'}
+                </p>
+              )}
             </div>
             <div className="flex">
               <Tag tone="info">Sandbox gateway · test mode</Tag>
             </div>
-            <Button variant="outline" className="w-full font-semibold!" onClick={fix}>
+            <Button
+              variant="outline"
+              className="w-full font-semibold!"
+              disabled={active}
+              title={active ? 'To use another card, cancel and subscribe again' : undefined}
+              onClick={choosePlan}
+            >
               <Pencil size={18} aria-hidden />
               Update card
             </Button>
@@ -194,7 +335,12 @@ export function BillingPage() {
 
         <section aria-label="Invoices" className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-surface">
           <CardHeader title="Invoices">
-            <Button variant="ghost" size="sm" className="text-content-secondary!">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-content-secondary!"
+              title={`Receipts go to ${subscription.email}`}
+            >
               <Mail size={16} aria-hidden />
               Billing email
             </Button>
@@ -207,7 +353,10 @@ export function BillingPage() {
               <div role="columnheader" className={cn(head, 'w-[130px] shrink-0')}>Status</div>
               <div role="columnheader" className={cn(head, 'w-14 shrink-0')} />
             </div>
-            {shown.map((i) => (
+            {invoices.length === 0 && (
+              <p className="px-4 py-4 text-sm text-content-secondary">No payments yet.</p>
+            )}
+            {invoices.map((i) => (
               <div
                 key={i.id}
                 role="row"

@@ -24,6 +24,11 @@ public class ApiException extends RuntimeException {
 		return new ApiException(409, message, Map.of(field, message));
 	}
 
+	/** The company's trial or subscription no longer allows this. */
+	public static ApiException paymentRequired(String message) {
+		return new ApiException(402, message, Map.of());
+	}
+
 	public static ApiException forbidden(String message) {
 		return new ApiException(403, message, Map.of());
 	}

@@ -2,6 +2,7 @@ import { Navigate } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { accessProblem, areaForRole } from '../services/meService'
 import { AuthMessage } from './AuthMessage'
+import { SubscriptionGuard } from './SubscriptionGuard'
 import { useAuth } from './useAuth'
 
 // Teammates can switch the guards off while building screens: set VITE_DISABLE_ROUTE_GUARDS=true in a local
@@ -26,7 +27,10 @@ export function RequireArea({ basePath, children }: { basePath: string; children
       if (problem) return <AuthMessage title={problem.title} message={problem.message} actions />
       const ownArea = areaForRole(auth.me.role)
       // Signed in, but this area belongs to another role: send them to their own.
-      return ownArea === basePath ? children : <Navigate to={ownArea ?? '/login'} replace />
+      if (ownArea !== basePath) return <Navigate to={ownArea ?? '/login'} replace />
+      // The platform's own administrators have no subscription.
+      if (auth.me.role === 'SUPER_ADMIN') return children
+      return <SubscriptionGuard me={auth.me}>{children}</SubscriptionGuard>
     }
   }
 }

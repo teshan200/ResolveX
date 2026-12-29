@@ -52,7 +52,7 @@ export function QuestionField({ question, value, error, onChange }: QuestionFiel
           />
         )}
 
-        {type === 'text' && (
+        {(type === 'text' || type === 'feedback') && (
           <Textarea
             label="Your answer"
             maxLength={MAX_ANSWER_LENGTH}
@@ -121,7 +121,7 @@ export function QuestionField({ question, value, error, onChange }: QuestionFiel
         {type === 'contact' && <ContactFields value={value} error={error} onChange={onChange} />}
 
         {/* Text and dropdown show their error inside the control. */}
-        {type !== 'text' && type !== 'dropdown' && type !== 'contact' && message}
+        {type !== 'text' && type !== 'feedback' && type !== 'dropdown' && type !== 'contact' && message}
       </FormCard>
     </div>
   )

@@ -3,6 +3,7 @@ package com.resolvex.feedback.form;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
@@ -105,13 +106,18 @@ public class FormService {
 		return this.versions.findByFormIdOrderByNumberDesc(form.getId()).stream().map(FormService::view).toList();
 	}
 
-	/** A new form: active, with Draft v1. */
+	/** A new form: active, with Draft v1. The feedback question is added if the request has none. */
 	@Transactional
 	public FormDetail create(UUID tenantId, FormRequests.Create request) {
 		String name = (request == null || request.name() == null) ? DEFAULT_NAME : request.name().strip();
 		List<FormQuestion> questions = (request == null || request.questions() == null) ? List.of()
 				: request.questions();
+		if (questions.stream().noneMatch(QuestionRules::isFeedback)) {
+			questions = new ArrayList<>(questions);
+			questions.add(new FormQuestion("feedback", QuestionType.FEEDBACK.wire(), "Your feedback", true, List.of()));
+		}
 		QuestionRules.checkDraft(name, questions);
+		QuestionRules.checkFeedback(questions);
 
 		Instant now = this.clock.instant();
 		FeedbackForm form = this.forms.save(new FeedbackForm(UUID.randomUUID(), tenantId, now));
@@ -130,6 +136,7 @@ public class FormService {
 		String name = (request == null || request.name() == null) ? null : request.name().strip();
 		List<FormQuestion> questions = (request == null) ? null : request.questions();
 		QuestionRules.checkDraft(name, questions);
+		QuestionRules.checkFeedback(questions);
 
 		Instant now = this.clock.instant();
 		Optional<FormVersion> draft = this.versions.findByFormIdAndState(form.getId(), VersionState.DRAFT);
@@ -157,6 +164,7 @@ public class FormService {
 		FormVersion draft = this.versions.findByFormIdAndState(form.getId(), VersionState.DRAFT)
 			.orElseThrow(() -> ApiException.of(409, NO_DRAFT, Map.of()));
 		QuestionRules.checkPublishable(draft.getName(), draft.getQuestions());
+		QuestionRules.checkFeedback(draft.getQuestions());
 
 		Instant now = this.clock.instant();
 		Optional<FormVersion> live = this.versions.findByFormIdAndState(form.getId(), VersionState.PUBLISHED);

@@ -1,8 +1,10 @@
 import { ArrowRight, Check, ChevronRight, FileText, QrCode, Store } from 'lucide-react'
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '../components/ui'
 import { OnboardingLayout } from '../layout/OnboardingLayout'
-import { getOnboardingSummary } from '../services/onboardingService'
+import { fetchSubscription } from '../services/subscriptionService'
+import type { Subscription } from '../services/subscriptionService'
 
 const nextSteps = [
   {
@@ -27,11 +29,30 @@ const nextSteps = [
 
 export function OnboardingSuccessPage() {
   const navigate = useNavigate()
-  const state = useLocation().state
+  // PayHere sends the browser back here with ?order=. That proves nothing: only the server knows if it was paid.
+  const returnedFromPayment = useSearchParams()[0].has('order')
+  const [summary, setSummary] = useState<Subscription | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [checks, setChecks] = useState(0)
 
-  if (!state) return <Navigate to="/choose-plan" replace />
+  const waitingForPayment = returnedFromPayment && summary !== null && summary.status !== 'ACTIVE'
 
-  const summary = getOnboardingSummary()
+  useEffect(() => {
+    fetchSubscription()
+      .then(setSummary)
+      .catch(() => setFailed(true))
+  }, [checks])
+
+  // The confirmation can arrive a few seconds after the browser does.
+  useEffect(() => {
+    if (!waitingForPayment || checks >= 10) return
+    const timer = setTimeout(() => setChecks((count) => count + 1), 3000)
+    return () => clearTimeout(timer)
+  }, [waitingForPayment, checks])
+
+  if (failed) return <Navigate to="/login" replace />
+  if (!summary) return null
+  if (!returnedFromPayment && summary.status === 'NONE') return <Navigate to="/choose-plan" replace />
 
   return (
     <OnboardingLayout centered>
@@ -51,6 +72,12 @@ export function OnboardingSuccessPage() {
             rules. Here’s what to do next:
           </p>
         </div>
+
+        {waitingForPayment && (
+          <p role="status" className="rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-sm text-warning-fg">
+            We have not received PayHere’s confirmation of your payment yet. Your plan updates as soon as it arrives.
+          </p>
+        )}
 
         <div className="flex flex-col gap-3">
           {nextSteps.map((step) => (
