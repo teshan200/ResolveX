@@ -58,6 +58,19 @@ public final class QuestionRules {
 		throwIfAny("Please fix the highlighted questions", errors);
 	}
 
+	/** Throws a 400 unless the form has its feedback question, once and required. */
+	public static void checkFeedback(List<FormQuestion> questions) {
+		List<FormQuestion> feedback = questions.stream().filter(QuestionRules::isFeedback).toList();
+		if (feedback.size() != 1 || !feedback.get(0).required()) {
+			String message = "Every form needs one required feedback question";
+			throw ApiException.badRequest(message, Map.of("questions", message));
+		}
+	}
+
+	static boolean isFeedback(FormQuestion question) {
+		return question != null && QuestionType.FEEDBACK.wire().equals(question.type());
+	}
+
 	/** Throws a 400 with field errors if the form is not ready to go live. Includes every draft rule. */
 	public static void checkPublishable(String name, List<FormQuestion> questions) {
 		checkDraft(name, questions);

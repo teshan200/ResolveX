@@ -145,7 +145,9 @@ class FormApiTests {
 			.andExpect(jsonPath("$.draft.number").value(1))
 			.andExpect(jsonPath("$.draft.state").value("Draft"))
 			.andExpect(jsonPath("$.draft.name").value("Untitled form"))
-			.andExpect(jsonPath("$.draft.questions", hasSize(0)))
+			.andExpect(jsonPath("$.draft.questions", hasSize(1)))
+			.andExpect(jsonPath("$.draft.questions[0].type").value("feedback"))
+			.andExpect(jsonPath("$.draft.questions[0].required").value(true))
 			.andExpect(jsonPath("$.live").value(nullValue()));
 	}
 
@@ -154,7 +156,8 @@ class FormApiTests {
 		String id = create("""
 				{"name":"  Takeaway counter ","questions":[
 				  {"id":"q1","type":"rating","text":"How was it?","required":true,"options":[]},
-				  {"id":"q2","type":"tiles","text":"What went wrong?","required":false,"options":["Food","Wait"]}
+				  {"id":"q2","type":"tiles","text":"What went wrong?","required":false,"options":["Food","Wait"]},
+				  {"id":"feedback","type":"feedback","text":"Your feedback","required":true,"options":[]}
 				]}
 				""");
 		send(get("/api/v1/forms/" + id))
@@ -169,7 +172,9 @@ class FormApiTests {
 	@Test
 	void anInvalidNewFormIsRefusedWithFieldErrors() throws Exception {
 		send(post("/api/v1/forms").contentType(MediaType.APPLICATION_JSON).content("""
-				{"name":"Form","questions":[{"id":"q1","type":"slider","text":"x","options":[]}]}
+				{"name":"Form","questions":[{"id":"q1","type":"slider","text":"x","options":[]},
+				  {"id":"feedback","type":"feedback","text":"Your feedback","required":true,"options":[]}
+				]}
 				"""))
 			.andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.status").value(400))

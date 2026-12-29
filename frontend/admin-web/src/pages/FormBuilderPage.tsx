@@ -5,7 +5,7 @@ import { AlertBanner, Button, Input, Toggle } from '../components/ui'
 import { cn } from '../components/ui/cn'
 import { AnswerPreview } from '../features/tenant-admin/AnswerPreview'
 import { FormPreview, VersionHistory } from '../features/tenant-admin/FormDialogs'
-import { choiceTypes, paletteTypes, questionTypes } from '../features/tenant-admin/builder'
+import { choiceTypes, feedbackQuestion, paletteTypes, questionTypes } from '../features/tenant-admin/builder'
 import type { Question, QuestionType } from '../features/tenant-admin/builder'
 import { useBreadcrumb } from '../layout/breadcrumb'
 import { ApiError } from '../services/api'
@@ -70,7 +70,12 @@ function autosavedText(iso: string) {
 
 const contentOf = (detail: FormDetail): FormContent => {
   const editing = detail.draft ?? detail.live
-  return { name: editing?.name ?? 'Untitled form', questions: editing?.questions ?? [] }
+  const questions = editing?.questions ?? []
+  return {
+    name: editing?.name ?? 'Untitled form',
+    // A version published before the feedback widget existed gets it here, and keeps it from the next save on.
+    questions: questions.some((q) => q.type === 'feedback') ? questions : [...questions, feedbackQuestion],
+  }
 }
 
 /**

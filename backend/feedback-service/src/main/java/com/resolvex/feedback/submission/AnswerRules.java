@@ -137,7 +137,7 @@ final class AnswerRules {
 	private static Outcome check(FormQuestion question, QuestionType type, Object value, boolean hasPhoto) {
 		return switch (type) {
 			case RATING -> rating(value);
-			case TEXT -> text(value);
+			case TEXT, FEEDBACK -> text(value);
 			case CHOICE, DROPDOWN -> choice(question, value);
 			case TILES -> tiles(question, value);
 			case CONTACT -> contact(question, value);
