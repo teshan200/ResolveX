@@ -44,6 +44,8 @@ public class SecurityConfig {
 				// A branch manager may only create the account of a new staff member (checked in EmployeeAccountService).
 				.requestMatchers(HttpMethod.PUT, "/api/v1/employee-accounts/*").hasAnyRole("TENANT_ADMIN", "BRANCH_MANAGER")
 				.requestMatchers("/api/v1/employee-accounts/**").hasRole("TENANT_ADMIN")
+				.requestMatchers("/api/v1/closure-dates/**").hasRole("TENANT_ADMIN")
+				.requestMatchers("/api/v1/working-schedule/**").hasRole("TENANT_ADMIN")
 				.anyRequest().authenticated())
 			.exceptionHandling((errors) -> errors
 				.authenticationEntryPoint(handlers)

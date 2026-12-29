@@ -45,13 +45,15 @@ class FormStatusTests {
 			{"name":"Guest feedback · Dine-in","questions":[
 			  {"id":"q1","type":"rating","text":"How was your visit today?","required":true,"options":[]},
 			  {"id":"q2","type":"choice","text":"How did you dine?","required":true,
-			   "options":["Dine in","Takeaway","Delivery"]}
+			   "options":["Dine in","Takeaway","Delivery"]},
+			  {"id":"feedback","type":"feedback","text":"Your feedback","required":true,"options":[]}
 			]}
 			""";
 
 	private static final String V2 = """
 			{"name":"Guest feedback · Dine-in (new)","questions":[
-			  {"id":"q1","type":"rating","text":"How was your visit today?","required":true,"options":[]}
+			  {"id":"q1","type":"rating","text":"How was your visit today?","required":true,"options":[]},
+			  {"id":"feedback","type":"feedback","text":"Your feedback","required":true,"options":[]}
 			]}
 			""";
 
@@ -186,7 +188,7 @@ class FormStatusTests {
 			.andExpect(jsonPath("$.version").value(1))
 			.andExpect(jsonPath("$.versionId").isString())
 			.andExpect(jsonPath("$.name").value("Guest feedback · Dine-in"))
-			.andExpect(jsonPath("$.questions[*].id", contains("q1", "q2")))
+			.andExpect(jsonPath("$.questions[*].id", contains("q1", "q2", "feedback")))
 			.andExpect(jsonPath("$.tenantId").doesNotExist())
 			.andExpect(jsonPath("$.draft").doesNotExist());
 	}
@@ -196,12 +198,12 @@ class FormStatusTests {
 		String id = publishedForm();
 		autosave(id, V2);
 		openAsCustomer(id).andExpect(jsonPath("$.version").value(1))
-			.andExpect(jsonPath("$.questions", hasSize(2)));
+			.andExpect(jsonPath("$.questions", hasSize(3)));
 
 		publish(id);
 		openAsCustomer(id).andExpect(jsonPath("$.version").value(2))
 			.andExpect(jsonPath("$.name").value("Guest feedback · Dine-in (new)"))
-			.andExpect(jsonPath("$.questions", hasSize(1)));
+			.andExpect(jsonPath("$.questions", hasSize(2)));
 	}
 
 	@Test

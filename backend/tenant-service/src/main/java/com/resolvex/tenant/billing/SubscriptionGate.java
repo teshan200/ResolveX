@@ -29,7 +29,8 @@ class SubscriptionGate implements WebMvcConfigurer, HandlerInterceptor {
 
 	@Override
 	public void addInterceptors(InterceptorRegistry registry) {
-		registry.addInterceptor(this).addPathPatterns("/api/v1/employee-accounts/**");
+		registry.addInterceptor(this).addPathPatterns("/api/v1/employee-accounts/**", "/api/v1/closure-dates/**",
+				"/api/v1/working-schedule/**");
 	}
 
 	@Override

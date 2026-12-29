@@ -138,24 +138,6 @@ export const totalQrCodes = 46
 
 // ---- Settings --------------------------------------------------------------------------------
 
-export interface ScheduleDay {
-  day: string
-  /** True when the branches are closed on this day. */
-  holiday: boolean
-  open: string
-  close: string
-}
-
-export const defaultSchedule: ScheduleDay[] = [
-  { day: 'Monday', holiday: false, open: '09:00 AM', close: '10:00 PM' },
-  { day: 'Tuesday', holiday: false, open: '09:00 AM', close: '10:00 PM' },
-  { day: 'Wednesday', holiday: false, open: '09:00 AM', close: '10:00 PM' },
-  { day: 'Thursday', holiday: false, open: '09:00 AM', close: '10:00 PM' },
-  { day: 'Friday', holiday: false, open: '09:00 AM', close: '10:00 PM' },
-  { day: 'Saturday', holiday: false, open: '10:00 AM', close: '10:00 PM' },
-  { day: 'Sunday', holiday: false, open: '10:00 AM', close: '10:00 PM' },
-]
-
 export const brandSwatches = [
   { hex: '#155E54', cssVar: 'var(--color-brand)' },
   { hex: '#C2410C', cssVar: 'var(--color-status-reopened-fg)' },
