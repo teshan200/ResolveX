@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Copy, Eye, GitBranch, GripVertical, History, Plus, Send, Trash2, X } from 'lucide-react'
+import { Copy, Eye, GripVertical, History, Plus, Send, Trash2, X } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AlertBanner, Button, Input, Toggle } from '../components/ui'
 import { cn } from '../components/ui/cn'
@@ -355,14 +355,13 @@ function FormBuilder({ initial }: { initial: FormDetail }) {
                 <p className="text-base leading-6 font-medium">{q.text}</p>
                 <AnswerPreview q={q} />
               </div>
-              {q.id === selectedId && (
+              {/* The feedback widget has no actions: it stays on every form, once. */}
+              {q.id === selectedId && q.type !== 'feedback' && (
                 <div className="flex shrink-0 flex-col gap-1">
                   {[
-                    // The feedback widget stays on every form, once.
-                    q.type !== 'feedback' && { icon: Copy, label: 'Duplicate question', onClick: () => duplicate(q) },
-                    { icon: GitBranch, label: 'Add condition', onClick: undefined },
-                    q.type !== 'feedback' && { icon: Trash2, label: 'Delete question', onClick: () => remove(q.id) },
-                  ].filter((action) => !!action).map(({ icon: Icon, label, onClick }) => (
+                    { icon: Copy, label: 'Duplicate question', onClick: () => duplicate(q) },
+                    { icon: Trash2, label: 'Delete question', onClick: () => remove(q.id) },
+                  ].map(({ icon: Icon, label, onClick }) => (
                     <button
                       key={label}
                       type="button"
@@ -370,7 +369,7 @@ function FormBuilder({ initial }: { initial: FormDetail }) {
                       title={label}
                       onClick={(e) => {
                         e.stopPropagation()
-                        onClick?.()
+                        onClick()
                       }}
                       className="flex size-8 cursor-pointer items-center justify-center rounded-md text-content-tertiary hover:bg-muted"
                     >
@@ -433,14 +432,8 @@ function FormBuilder({ initial }: { initial: FormDetail }) {
                   </button>
                 </div>
               )}
-              {selected.type === 'feedback' ? (
-                <p className="text-[13px] leading-4.5 text-content-secondary">
-                  Always required. Every form has this widget, so it can be moved but not removed.
-                </p>
-              ) : (
-                selected.type !== 'section' && (
-                  <Toggle checked={selected.required} onChange={(required) => update(selected.id, { required })} label="Required" />
-                )
+              {selected.type !== 'section' && selected.type !== 'feedback' && (
+                <Toggle checked={selected.required} onChange={(required) => update(selected.id, { required })} label="Required" />
               )}
             </>
           ) : (

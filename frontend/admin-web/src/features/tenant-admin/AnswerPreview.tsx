@@ -19,14 +19,7 @@ export function AnswerPreview({ q }: { q: Question }) {
       )
     case 'text':
     case 'feedback':
-      return (
-        <div className="flex flex-col gap-1.5">
-          <div className="h-[120px] rounded-md border border-line bg-surface px-3 py-2 text-sm leading-5 text-content-tertiary">
-            Please describe your experience in detail…
-          </div>
-          <p className="text-xs leading-4 text-content-tertiary">Visible to branch staff only</p>
-        </div>
-      )
+      return <div className="h-[120px] rounded-md border border-line bg-surface" />
     case 'choice':
       return (
         <div className="flex flex-col gap-2">
