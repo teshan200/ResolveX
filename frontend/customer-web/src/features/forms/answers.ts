@@ -9,7 +9,7 @@ export interface ContactAnswer {
 }
 
 // One answer per question id. The shape depends on the question type:
-// rating: stars (0 = not answered) · text, choice, dropdown: string · tiles: string[] · photo: File or null · contact: ContactAnswer
+// rating: stars (0 = not answered) · text, feedback, choice, dropdown: string · tiles: string[] · photo: File or null · contact: ContactAnswer
 export type AnswerValue = number | string | string[] | File | null | ContactAnswer
 export type Answers = Record<string, AnswerValue>
 export type AnswerErrors = Record<string, string>
@@ -53,7 +53,8 @@ export function validateAnswer(question: FormQuestion, value: AnswerValue | unde
     case 'rating':
       return question.required && !value ? 'Please choose a rating' : null
 
-    case 'text': {
+    case 'text':
+    case 'feedback': {
       const text = typeof value === 'string' ? value.trim() : ''
       if (question.required && !text) return 'Please answer this question'
       if (text.length > MAX_ANSWER_LENGTH) return `Use ${MAX_ANSWER_LENGTH} characters or fewer`

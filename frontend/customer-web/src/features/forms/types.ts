@@ -9,6 +9,8 @@ export type QuestionType =
   | 'photo'
   | 'contact'
   | 'section'
+  /** The free-text question every form has. Answered like 'text'. */
+  | 'feedback'
 
 export interface FormQuestion {
   id: string
