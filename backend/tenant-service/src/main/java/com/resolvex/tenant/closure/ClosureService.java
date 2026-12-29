@@ -27,10 +27,13 @@ class ClosureService {
 		this.clock = clock;
 	}
 
-	/** Nearest date first. */
+	/** Nearest date first. A past date is left out even before the cleanup job has removed it. */
 	@Transactional(readOnly = true)
 	public List<ClosureView> list(UUID tenantId) {
-		return this.closures.findByTenantIdOrderByDate(tenantId).stream().map(ClosureView::of).toList();
+		return this.closures.findByTenantIdAndDateGreaterThanEqualOrderByDate(tenantId, now().toLocalDate())
+			.stream()
+			.map(ClosureView::of)
+			.toList();
 	}
 
 	@Transactional
@@ -71,6 +74,7 @@ class ClosureService {
 
 	private ClosureDate find(UUID tenantId, UUID id) {
 		return this.closures.findByIdAndTenantId(id, tenantId)
+			.filter((closure) -> !closure.getDate().isBefore(now().toLocalDate()))
 			.orElseThrow(() -> ApiException.notFound("That exception no longer exists"));
 	}
 

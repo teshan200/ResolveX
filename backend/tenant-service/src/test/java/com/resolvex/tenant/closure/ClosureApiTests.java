@@ -1,5 +1,6 @@
 package com.resolvex.tenant.closure;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -10,6 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -51,6 +54,12 @@ class ClosureApiTests {
 	@Autowired
 	private TenantUserRepository users;
 
+	@Autowired
+	private ClosureDateRepository closures;
+
+	@Autowired
+	private ClosureCleanupJob cleanup;
+
 	@MockitoBean
 	private JwtDecoder jwtDecoder;
 
@@ -61,9 +70,12 @@ class ClosureApiTests {
 
 	private final LocalDate later = this.soon.plusDays(10);
 
+	private Tenant company;
+
 	@BeforeEach
 	void twoCompanies() {
 		Tenant company = company();
+		this.company = company;
 		person(company, "owner", UserRole.TENANT_ADMIN);
 		person(company, "manager", UserRole.BRANCH_MANAGER);
 		person(company(), "stranger", UserRole.TENANT_ADMIN);
@@ -138,6 +150,26 @@ class ClosureApiTests {
 		send("manager", get(URL), null).andExpect(status().isForbidden());
 		send("manager", post(URL), allDay(this.later, "")).andExpect(status().isForbidden());
 		this.mockMvc.perform(get(URL)).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void hidesAndRemovesDatesThatHavePassed() throws Exception {
+		LocalDate today = LocalDate.now(ClosureService.ZONE);
+		// The API refuses past dates, so this one is stored directly. It has hours, to remove those too.
+		ClosureDate past = this.closures.saveAndFlush(new ClosureDate(this.company.getId(),
+				new ClosureDetails(today.minusDays(1), false,
+						List.of(new ClosurePeriod(LocalTime.of(8, 0), LocalTime.of(9, 0))), ""),
+				Instant.now()));
+		send("owner", post(URL), allDay(today, "Today")).andExpect(status().isCreated());
+
+		send("owner", get(URL), null).andExpect(jsonPath("$.length()").value(1))
+			.andExpect(jsonPath("$[0].remarks").value("Today"));
+		send("owner", put(URL + "/" + past.getId()), allDay(this.soon, "")).andExpect(status().isNotFound());
+
+		this.cleanup.removePastDates();
+
+		assertThat(this.closures.findById(past.getId())).isEmpty();
+		send("owner", get(URL), null).andExpect(jsonPath("$.length()").value(1));
 	}
 
 	private static String allDay(LocalDate date, String remarks) {
