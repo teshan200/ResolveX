@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Calendar, Check, CircleCheck, Image as ImageIcon, MapPin, Send, ShieldCheck, Star, Utensils } from 'lucide-react'
-import { Button, Input, Toggle } from '../components/ui'
+import { AlertBanner, Button, Input, Toggle } from '../components/ui'
 import { cn } from '../components/ui/cn'
 import { ExceptionsCard } from '../features/tenant-admin/exceptions/ExceptionsCard'
 import { TimeField } from '../features/tenant-admin/TimeField'
-import { brandSwatches, defaultSchedule } from '../features/tenant-admin/mocks'
-import type { ScheduleDay } from '../features/tenant-admin/mocks'
+import { useWorkingSchedule } from '../features/tenant-admin/useWorkingSchedule'
+import { brandSwatches } from '../features/tenant-admin/mocks'
 
 type Tab = 'Branding' | 'General'
 const tabs: Tab[] = ['Branding', 'General']
@@ -22,13 +22,12 @@ function contrastAgainstWhite(hex: string): number {
 
 const isHex = (value: string) => /^#[0-9a-fA-F]{6}$/.test(value)
 
-function GeneralTab() {
-  const [schedule, setSchedule] = useState<ScheduleDay[]>(defaultSchedule)
-  const update = (day: string, patch: Partial<ScheduleDay>) =>
-    setSchedule((rows) => rows.map((r) => (r.day === day ? { ...r, ...patch } : r)))
+function GeneralTab({ week }: { week: ReturnType<typeof useWorkingSchedule> }) {
+  const { schedule, update, saveProblem, loadProblem, reload } = week
 
   return (
     <div className="flex flex-col gap-6">
+      {saveProblem && <AlertBanner title="Working schedule not saved" description={saveProblem} />}
       <section aria-label="Working schedule" className="flex flex-col rounded-2xl border border-line bg-surface">
         <div className="flex items-center gap-3 overflow-hidden border-b border-line-subtle px-5 py-4">
           <Calendar size={18} className="shrink-0 text-content-brand" aria-hidden />
@@ -47,7 +46,18 @@ function GeneralTab() {
           <p className="w-[326px] shrink-0">Working Day Closing Time</p>
         </div>
         <div>
-          {schedule.map((row, i) => (
+          {loadProblem && (
+            <div className="p-5">
+              <AlertBanner
+                title="Couldn’t load the working schedule"
+                description={loadProblem}
+                action="Try again"
+                onAction={reload}
+              />
+            </div>
+          )}
+          {!loadProblem && !schedule && <p className="px-5 py-6 text-sm text-content-secondary">Loading…</p>}
+          {schedule?.map((row, i) => (
             <div
               key={row.day}
               className={cn('flex h-16 items-start bg-surface px-5 py-3', i < schedule.length - 1 && 'border-b border-line-subtle', i === schedule.length - 1 && 'rounded-b-2xl')}
@@ -213,9 +223,10 @@ function BrandingTab() {
   )
 }
 
-/** Tenant admin "Settings" tab (Figma nodes 46:11079 Branding and 989:14742 General). Saving is simulated. */
+/** Tenant admin "Settings" tab (Figma nodes 46:11079 Branding and 989:14742 General). Branding is not saved yet. */
 export function SettingsPage() {
   const [tab, setTab] = useState<Tab>('Branding')
+  const week = useWorkingSchedule()
 
   return (
     <div className="flex flex-col gap-6">
@@ -228,10 +239,27 @@ export function SettingsPage() {
               : 'Working schedule and exceptions for Spice Garden Holdings branches.'}
           </p>
         </div>
-        <Button className="font-semibold!">
-          {tab === 'Branding' && <Check size={18} aria-hidden />}
-          Save changes
-        </Button>
+        {tab === 'General' && week.saved && (
+          <p role="status" className="flex items-center gap-1.5 text-sm font-medium text-success-fg">
+            <CircleCheck size={16} aria-hidden />
+            Saved
+          </p>
+        )}
+        {tab === 'Branding' ? (
+          <Button className="font-semibold!">
+            <Check size={18} aria-hidden />
+            Save changes
+          </Button>
+        ) : (
+          <Button
+            className="font-semibold!"
+            loading={week.saving}
+            disabled={!week.schedule}
+            onClick={() => void week.save()}
+          >
+            Save changes
+          </Button>
+        )}
       </header>
 
       <div role="tablist" aria-label="Settings sections" className="flex items-start gap-6 border-b border-line">
@@ -257,7 +285,7 @@ export function SettingsPage() {
         ))}
       </div>
 
-      {tab === 'Branding' ? <BrandingTab /> : <GeneralTab />}
+      {tab === 'Branding' ? <BrandingTab /> : <GeneralTab week={week} />}
     </div>
   )
 }
