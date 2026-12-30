@@ -184,4 +184,33 @@ class TriageSubmissionTests {
 		assertEquals("Branch Manager", this.assignments.findById(submission.getId()).orElseThrow().getDesignation());
 	}
 
+	@Test
+	void lowStarsAloneAreAComplaintForTheBranchManager() throws Exception {
+		Submission submission = submit("[{\"questionId\":\"q1\",\"type\":\"rating\",\"value\":3}]");
+
+		verify(this.ai, never()).classify(any(), any());
+		assertEquals(Sentiment.COMPLAINT, triageOf(submission).getSentiment());
+		assertTrue(triageOf(submission).isNeedsReview());
+		assertEquals("Branch Manager", this.assignments.findById(submission.getId()).orElseThrow().getDesignation());
+	}
+
+	@Test
+	void highStarsAloneArePraise() throws Exception {
+		Submission submission = submit("[{\"questionId\":\"q1\",\"type\":\"rating\",\"value\":4}]");
+
+		verify(this.ai, never()).classify(any(), any());
+		assertEquals(Sentiment.PRAISE, triageOf(submission).getSentiment());
+		assertTrue(this.assignments.findById(submission.getId()).isEmpty());
+	}
+
+	@Test
+	void aWrittenCommentIsReadByTheModelWhateverTheStars() throws Exception {
+		when(this.ai.classify(anyString(), anyList()))
+			.thenReturn(new TriageResult(Sentiment.PRAISE, null, null, null, false, null, 0.9, false));
+
+		Submission submission = submit(ANSWERS);
+
+		assertEquals(Sentiment.PRAISE, triageOf(submission).getSentiment());
+	}
+
 }

@@ -22,10 +22,34 @@ final class FeedbackText {
 	private FeedbackText() {
 	}
 
-	static String of(List<FormQuestion> questions, List<SubmissionAnswer> answers, JsonMapper json) {
+	/** A rating of this many stars or fewer is unhappy. */
+	static final int LOW_RATING = 3;
+
+	/**
+	 * The text for the model, and what the rules need to know about it.
+	 *
+	 * @param comment whether the customer wrote something in their own words
+	 * @param choices whether they picked any option, which tells the model what it was about
+	 * @param rated whether they gave any star rating
+	 * @param lowRating whether any rating is {@value #LOW_RATING} stars or fewer
+	 */
+	record Read(String text, boolean comment, boolean choices, boolean rated, boolean lowRating) {
+
+		/** Stars and nothing else: there are no words for a model to read. */
+		boolean onlyStars() {
+			return this.rated && !this.comment && !this.choices;
+		}
+
+	}
+
+	static Read of(List<FormQuestion> questions, List<SubmissionAnswer> answers, JsonMapper json) {
 		Map<String, SubmissionAnswer> byQuestion = answers.stream()
 			.collect(Collectors.toMap(SubmissionAnswer::getQuestionId, Function.identity()));
 		StringBuilder text = new StringBuilder();
+		boolean comment = false;
+		boolean choices = false;
+		boolean rated = false;
+		boolean lowRating = false;
 		for (FormQuestion question : questions) {
 			SubmissionAnswer answer = byQuestion.get(question.id());
 			if (answer == null) {
@@ -40,10 +64,19 @@ final class FeedbackText {
 					? list.stream().map(String::valueOf).collect(Collectors.joining(", ")) : String.valueOf(value);
 			if ("rating".equals(type)) {
 				written = written + " out of 5 stars";
+				rated = true;
+				lowRating = lowRating || (value instanceof Number stars && stars.intValue() <= LOW_RATING);
+			}
+			else if ("text".equals(type) || "feedback".equals(type)) {
+				comment = true;
+			}
+			else {
+				choices = true;
 			}
 			text.append(question.text()).append(": ").append(written).append('\n');
 		}
-		return (text.length() > MAX_LENGTH) ? text.substring(0, MAX_LENGTH) : text.toString().strip();
+		String all = (text.length() > MAX_LENGTH) ? text.substring(0, MAX_LENGTH) : text.toString().strip();
+		return new Read(all, comment, choices, rated, lowRating);
 	}
 
 }

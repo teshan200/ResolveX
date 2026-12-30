@@ -22,6 +22,10 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Classifies a saved submission and, for a complaint, records who gets it. It never fails the caller: whatever goes
  * wrong, the submission is already saved and its row stays PENDING.
+ *
+ * <p>
+ * Without a written comment, low stars are always a complaint. Stars alone are decided here, without the model: low
+ * ones go to the Branch Manager, high ones are praise.
  */
 @Service
 public class TriageService {
@@ -72,7 +76,7 @@ public class TriageService {
 	}
 
 	/** What is needed to classify one submission. */
-	private record Work(UUID tenantId, UUID branchId, String text) {
+	private record Work(UUID tenantId, UUID branchId, FeedbackText.Read feedback) {
 	}
 
 	/** Classifies the submission if it is still waiting. Without the internal key it is left waiting. */
@@ -87,8 +91,7 @@ public class TriageService {
 			}
 			// The calls are made outside a transaction, so no database connection is held while waiting.
 			RoutingHierarchy hierarchy = this.routing.forBranch(work.tenantId(), work.branchId());
-			TriageResult result = work.text().isEmpty() ? unread(hierarchy)
-					: this.ai.classify(work.text(), hierarchy.levels());
+			TriageResult result = decide(work.feedback(), hierarchy);
 			this.transaction.executeWithoutResult((status) -> save(submissionId, hierarchy, result));
 		}
 		catch (RuntimeException ex) {
@@ -105,13 +108,29 @@ public class TriageService {
 		}
 		Submission submission = this.submissions.findById(submissionId).orElseThrow();
 		FormVersion version = this.versions.findById(submission.getFormVersionId()).orElseThrow();
-		String text = FeedbackText.of(version.getQuestions(),
+		FeedbackText.Read feedback = FeedbackText.of(version.getQuestions(),
 				this.answers.findBySubmissionIdAndTenantId(submissionId, submission.getTenantId()), this.json);
-		return new Work(submission.getTenantId(), submission.getBranchId(), text);
+		return new Work(submission.getTenantId(), submission.getBranchId(), feedback);
 	}
 
-	/** Nothing a model could read (only a photo or contact details): a person has to look at it. */
-	private static TriageResult unread(RoutingHierarchy hierarchy) {
+	private TriageResult decide(FeedbackText.Read feedback, RoutingHierarchy hierarchy) {
+		// Only a photo or contact details: a person has to look at it.
+		if (feedback.text().isEmpty()) {
+			return forTheManager(hierarchy);
+		}
+		if (feedback.onlyStars()) {
+			return feedback.lowRating() ? forTheManager(hierarchy)
+					: new TriageResult(Sentiment.PRAISE, null, null, null, false, null, null, false);
+		}
+		TriageResult result = this.ai.classify(feedback.text(), hierarchy.levels());
+		if (!feedback.comment() && feedback.lowRating() && result.sentiment() == Sentiment.PRAISE) {
+			return forTheManager(hierarchy);
+		}
+		return result;
+	}
+
+	/** A complaint nobody could place: the Branch Manager looks at it. */
+	private static TriageResult forTheManager(RoutingHierarchy hierarchy) {
 		int managerLevel = hierarchy.levels()
 			.stream()
 			.filter((level) -> level.designations().contains(BRANCH_MANAGER))
