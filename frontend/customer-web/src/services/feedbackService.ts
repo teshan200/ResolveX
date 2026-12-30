@@ -5,8 +5,8 @@ import { registerCase } from '../mocks/cases'
 // Mock implementation. Replace the body with a real call when the backend is ready.
 
 export interface FeedbackReceipt {
-  /** The tracking ID the guest keeps, like RX-7K3M9QXA. */
-  trackingId: string
+  /** The tracking ID the guest keeps, like RX-7K3M9QXA. Null for praise: there is nothing to follow. */
+  trackingId: string | null
   branch: string
   /** Table the QR code is placed on, if it is mapped to one. */
   table: string | null
