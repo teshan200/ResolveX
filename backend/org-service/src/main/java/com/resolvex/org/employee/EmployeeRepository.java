@@ -21,6 +21,9 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID> {
 
 	boolean existsByTenantIdAndEmailIgnoreCaseAndRemovedAtIsNullAndIdNot(UUID tenantId, String email, UUID id);
 
+	List<Employee> findByTenantIdAndBranchIdAndStatusAndRemovedAtIsNull(UUID tenantId, UUID branchId,
+			EmployeeStatus status);
+
 	/** Pairs of branch id and number of people working there. */
 	@Query("select e.branchId, count(e) from Employee e where e.tenantId = :tenantId and e.removedAt is null group by e.branchId")
 	List<Object[]> countByBranch(UUID tenantId);

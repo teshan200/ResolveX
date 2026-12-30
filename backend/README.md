@@ -190,6 +190,26 @@ The database schema comes from `db/init/02-org.sql`. On a data volume that alrea
 | `GET /api/v1/my-branch/designations` | The designations that can be given, grouped by level. |
 | `POST /api/v1/my-branch/employees` | Body `name`, `email`, `designation`, `status`. Adds a staff member to the manager's own branch and invites them. A Branch Manager cannot be added; a `branchId` or `branchManager` sent is ignored; an email already used in the company gives 409. |
 
+### Internal API for triage (org-service)
+
+`GET /internal/v1/tenants/{tenantId}/branches/{branchId}/routing-hierarchy` tells our own services who a complaint of one branch can go to. It takes no user token. It needs the header `X-Internal-Key`, equal to `INTERNAL_API_KEY` in `backend/org-service/.env`; while that is not set, every `/internal` call is refused. The key opens nothing outside `/internal`.
+
+```json
+{
+  "levels": [
+    { "level": 1, "designations": ["Waiter / Waitress"] },
+    { "level": 2, "designations": ["Head Waiter"] },
+    { "level": 4, "designations": ["Branch Manager"] }
+  ],
+  "branchManagerFilled": true
+}
+```
+
+- Only designations held by an active employee of that branch are listed, lowest level first. A level nobody fills is left out, so level numbers can have gaps.
+- The Branch Manager level is always listed; `branchManagerFilled` says whether someone holds it.
+- The Tenant Admin is never listed, and no names or contact details are returned.
+- A branch that does not belong to that company is `404`.
+
 ## feedback-service (feedback forms)
 
 Owns the `feedback` schema (user `feedback_svc`, port 8083) and serves the Tenant admin tab Feedback forms and its form builder. Who may call and how it knows the tenant work exactly as in org-service (token check, then tenant-service `GET /api/v1/me`). Another company's form gives 404.
