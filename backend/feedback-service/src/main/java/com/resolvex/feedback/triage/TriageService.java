@@ -32,7 +32,8 @@ public class TriageService {
 
 	static final String BRANCH_MANAGER = "Branch Manager";
 
-	static final Duration RETRY_AFTER = Duration.ofMinutes(1);
+	/** The wait doubles with every failure, up to this. It never gives up: no complaint may be dropped. */
+	static final Duration LONGEST_WAIT = Duration.ofHours(1);
 
 	private static final Logger log = LoggerFactory.getLogger(TriageService.class);
 
@@ -101,6 +102,23 @@ public class TriageService {
 		}
 	}
 
+	/** Tries again the submissions whose turn has come. */
+	public void retryDue() {
+		if (this.properties.internalApiKey() == null || this.properties.internalApiKey().isBlank()) {
+			return;
+		}
+		this.triages
+			.findTop20ByStatusAndNextAttemptAtLessThanEqualOrderByNextAttemptAt(TriageStatus.PENDING,
+					this.clock.instant())
+			.forEach((waiting) -> triage(waiting.getSubmissionId()));
+	}
+
+	/** 1, 2, 4, 8... minutes after the 1st, 2nd, 3rd, 4th failure. */
+	static Duration waitAfter(int earlierFailures) {
+		Duration wait = Duration.ofMinutes(1L << Math.min(earlierFailures, 10));
+		return (wait.compareTo(LONGEST_WAIT) < 0) ? wait : LONGEST_WAIT;
+	}
+
 	private Work read(UUID submissionId) {
 		SubmissionTriage triage = this.triages.findById(submissionId).orElse(null);
 		if (triage == null || triage.getStatus() != TriageStatus.PENDING) {
@@ -164,7 +182,7 @@ public class TriageService {
 			this.transaction.executeWithoutResult((status) -> this.triages.findById(submissionId)
 				.filter((triage) -> triage.getStatus() == TriageStatus.PENDING)
 				.ifPresent((triage) -> {
-					triage.retryAt(this.clock.instant().plus(RETRY_AFTER));
+					triage.retryAt(this.clock.instant().plus(waitAfter(triage.getAttempts())));
 					this.triages.save(triage);
 				}));
 		}

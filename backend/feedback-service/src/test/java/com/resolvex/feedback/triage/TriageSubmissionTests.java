@@ -13,6 +13,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -23,10 +24,13 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+
+import jakarta.persistence.EntityManager;
 
 import com.resolvex.feedback.form.FeedbackForm;
 import com.resolvex.feedback.form.FeedbackFormRepository;
@@ -83,6 +87,15 @@ class TriageSubmissionTests {
 
 	@Autowired
 	private SubmissionAssignmentRepository assignments;
+
+	@Autowired
+	private TriageService triageService;
+
+	@Autowired
+	private JdbcTemplate jdbc;
+
+	@Autowired
+	private EntityManager entityManager;
 
 	@MockitoBean
 	private RoutingClient routing;
@@ -211,6 +224,39 @@ class TriageSubmissionTests {
 		Submission submission = submit(ANSWERS);
 
 		assertEquals(Sentiment.PRAISE, triageOf(submission).getSentiment());
+	}
+
+	/** Moves a waiting row's turn into the past, as if the time had gone by. */
+	private void timePasses(Submission submission) {
+		this.entityManager.flush();
+		this.jdbc.update("UPDATE submission_triage SET next_attempt_at = now() - interval '1 second'"
+				+ " WHERE submission_id = ?", submission.getId());
+		this.entityManager.clear();
+	}
+
+	@Test
+	void aWaitingSubmissionIsClassifiedWhenTheModelIsBack() throws Exception {
+		when(this.ai.classify(anyString(), anyList())).thenThrow(new TriageUnavailableException("down"))
+			.thenReturn(new TriageResult(Sentiment.COMPLAINT, "Waiter / Waitress", 1, null, false, Priority.MEDIUM,
+					0.8, false));
+		Submission submission = submit(ANSWERS);
+
+		this.triageService.retryDue();
+		assertEquals(TriageStatus.PENDING, triageOf(submission).getStatus(), "not its turn yet");
+
+		timePasses(submission);
+		this.triageService.retryDue();
+
+		assertEquals(TriageStatus.DONE, triageOf(submission).getStatus());
+		assertEquals("Waiter / Waitress",
+				this.assignments.findById(submission.getId()).orElseThrow().getDesignation());
+	}
+
+	@Test
+	void theWaitDoublesAndStopsAtAnHour() {
+		assertEquals(Duration.ofMinutes(1), TriageService.waitAfter(0));
+		assertEquals(Duration.ofMinutes(8), TriageService.waitAfter(3));
+		assertEquals(Duration.ofHours(1), TriageService.waitAfter(50));
 	}
 
 }

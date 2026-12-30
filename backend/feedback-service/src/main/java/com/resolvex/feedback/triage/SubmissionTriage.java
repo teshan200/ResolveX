@@ -1,5 +1,6 @@
 package com.resolvex.feedback.triage;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -52,12 +53,15 @@ public class SubmissionTriage {
 	protected SubmissionTriage() {
 	}
 
+	/** How long the request that saved a submission has to classify it before the retry job may take it over. */
+	static final Duration FIRST_RETRY = Duration.ofMinutes(1);
+
 	/** A submission waiting to be classified. */
 	public SubmissionTriage(UUID submissionId, UUID tenantId, Instant now) {
 		this.submissionId = submissionId;
 		this.tenantId = tenantId;
 		this.status = TriageStatus.PENDING;
-		this.nextAttemptAt = now;
+		this.nextAttemptAt = now.plus(FIRST_RETRY);
 		this.createdAt = now;
 	}
 

@@ -44,6 +44,8 @@ resolvex:
     ai-service-url: ${AI_SERVICE_URL:http://localhost:8086}
     # Shown to org-service and ai-service. While it is empty, submissions are saved but stay unclassified.
     internal-api-key: ${INTERNAL_API_KEY:}
+    # How often to look for submissions still waiting to be classified.
+    retry-every: 30s
   qr:
     # The web address a QR code opens: <base>/f/<public code>. It is the customer web app.
     customer-web-base-url: ${CUSTOMER_WEB_BASE_URL:http://localhost:5175}
