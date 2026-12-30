@@ -5,8 +5,8 @@ import { registerCase } from '../mocks/cases'
 // Mock implementation. Replace the body with a real call when the backend is ready.
 
 export interface FeedbackReceipt {
-  /** The tracking ID the guest keeps, like RX-7K3M9QXA. */
-  trackingId: string
+  /** The tracking ID the guest keeps, like RX-7K3M9QXA. Null for praise: there is nothing to follow. */
+  trackingId: string | null
   branch: string
   /** Table the QR code is placed on, if it is mapped to one. */
   table: string | null
@@ -28,7 +28,7 @@ export async function submitFeedback(
   await delay()
 
   // Fixed so the tracking screens can use the same demo case.
-  const caseId = 'RX-1042'
+  const caseId = 'RX-DEMA2345'
   // Remembered so the tracking screens show what the guest just submitted.
   registerCase({
     caseId,

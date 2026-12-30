@@ -46,17 +46,17 @@ export function TrackCaseForm() {
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl/8 font-semibold tracking-tight text-content">Track your case</h1>
         <p className="text-sm/5 text-content-secondary">
-          Enter the case ID from your confirmation screen or email.
+          Enter the tracking ID from your confirmation screen.
         </p>
       </div>
 
       {serverError && <AlertBanner title="No matching case" description={serverError} />}
 
       <TextField
-        label="Case ID"
-        placeholder="RX-1042"
+        label="Tracking ID"
+        placeholder="RX-7K4M9Q2X"
         leadingIcon={<TicketIcon />}
-        helper="Found on your confirmation screen and email"
+        helper="Found on your confirmation screen"
         autoCapitalize="characters"
         autoComplete="off"
         error={errors.caseId?.message}

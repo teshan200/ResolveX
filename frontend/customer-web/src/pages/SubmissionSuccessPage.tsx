@@ -6,7 +6,6 @@ import {
   CheckCircleIcon,
   CheckIcon,
   CopyIcon,
-  MailIcon,
   UserCheckIcon,
 } from '../components/icons'
 import { Button, FormCard } from '../components/ui'
@@ -40,6 +39,22 @@ function Step({
   )
 }
 
+function SuccessHeading({ name, children }: { name?: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-3 text-center">
+      <span className="flex size-[72px] items-center justify-center rounded-full bg-success-bg">
+        <span className="flex size-[52px] items-center justify-center rounded-full bg-success-solid text-on-brand">
+          <CheckIcon className="size-[26px]" />
+        </span>
+      </span>
+      <h1 className="text-2xl/8 font-semibold tracking-tight text-content">
+        {name ? `Thank you, ${name}!` : 'Thank you!'}
+      </h1>
+      <p className="max-w-80 text-sm/5 text-content-secondary">{children}</p>
+    </div>
+  )
+}
+
 export function SubmissionSuccessPage() {
   const { qrId = '' } = useParams()
   const receipt = useLocation().state as FeedbackReceipt | null
@@ -47,13 +62,26 @@ export function SubmissionSuccessPage() {
   const [copied, setCopied] = useState(false)
 
   // Opened directly (not via a submission): there is nothing to confirm, so go back to the form.
-  if (!receipt) return <Navigate to={`/feedback/${qrId}`} replace />
+  if (!receipt) return <Navigate to={`/f/${qrId}`} replace />
 
   const firstName = receipt.name?.split(' ')[0]
 
+  const { trackingId } = receipt
+  // Praise: just a thank you. There is no case to follow, so no tracking ID.
+  if (!trackingId) {
+    return (
+      <div className="flex flex-col gap-5 px-4 pt-16 pb-4">
+        <SuccessHeading name={firstName}>
+          We’re glad you had a good visit. Your kind words reached the {receipt.branch} team.
+        </SuccessHeading>
+        <p className="text-center text-xs/4 text-content-tertiary">You can close this page now.</p>
+      </div>
+    )
+  }
+
   const copyTrackingId = async () => {
     try {
-      await navigator.clipboard.writeText(receipt.trackingId)
+      await navigator.clipboard.writeText(trackingId)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     } catch {
@@ -63,24 +91,14 @@ export function SubmissionSuccessPage() {
 
   return (
     <div className="flex flex-col gap-5 px-4 pt-8 pb-4">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <span className="flex size-[72px] items-center justify-center rounded-full bg-success-bg">
-          <span className="flex size-[52px] items-center justify-center rounded-full bg-success-solid text-on-brand">
-            <CheckIcon className="size-[26px]" />
-          </span>
-        </span>
-        <h1 className="text-2xl/8 font-semibold tracking-tight text-content">
-          {firstName ? `Thank you, ${firstName}!` : 'Thank you!'}
-        </h1>
-        <p className="max-w-80 text-sm/5 text-content-secondary">
-          Your feedback reached the {receipt.branch} team. A manager will review it within 15 minutes.
-        </p>
-      </div>
+      <SuccessHeading name={firstName}>
+        Your feedback reached the {receipt.branch} team.
+      </SuccessHeading>
 
       <div className="flex items-center gap-3 rounded-xl border border-line bg-surface p-4">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="text-xs/4 font-medium text-content-tertiary">Your tracking ID</p>
-          <p className="text-xl/7 font-semibold tracking-tight text-content">{receipt.trackingId}</p>
+          <p className="text-xl/7 font-semibold tracking-tight text-content">{trackingId}</p>
         </div>
         <button
           type="button"
@@ -101,13 +119,13 @@ export function SubmissionSuccessPage() {
         />
         <Step
           icon={<UserCheckIcon />}
-          title="Reviewed by the branch team"
-          detail="Usually within 15 minutes"
+          title="Reviewed by the team"
+          detail="The right person will look into it"
         />
         <Step
-          icon={<MailIcon />}
-          title={receipt.email ? 'We’ll email you when it’s resolved' : 'Track progress with your tracking ID'}
-          detail={receipt.email ?? 'No email given — keep your tracking ID safe'}
+          icon={<CopyIcon />}
+          title="Keep your tracking ID"
+          detail="You will need it to ask about this feedback"
         />
       </FormCard>
 
@@ -115,7 +133,7 @@ export function SubmissionSuccessPage() {
         <Button
           size="lg"
           className="w-full text-base"
-          onClick={() => navigate('/track', { state: { caseId: receipt.trackingId } })}
+          onClick={() => navigate('/track', { state: { caseId: trackingId } })}
         >
           Track your case
           <ArrowRightIcon className="size-5" />
@@ -124,7 +142,7 @@ export function SubmissionSuccessPage() {
           variant="ghost"
           size="lg"
           className="w-full text-base text-content-secondary"
-          onClick={() => navigate(`/feedback/${qrId}`)}
+          onClick={() => navigate(`/f/${qrId}`, { replace: true })}
         >
           Done
         </Button>

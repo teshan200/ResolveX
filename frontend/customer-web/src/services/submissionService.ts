@@ -9,7 +9,7 @@ import type { FeedbackReceipt } from './feedbackService'
 //   POST /public/v1/qr/{code}/submissions            multipart/form-data, header Idempotency-Key
 //     part "payload"      JSON { versionId, answers: [{ questionId, type, value }], website, fillMillis, captchaToken }
 //     part "file:<id>"    the photo for a photo question (JPG or PNG, up to 10 MB)
-//   201 -> { trackingId: "RX-XXXXXXXX" }
+//   201 -> { trackingId: "RX-XXXXXXXX" }, or {} when the feedback is praise
 //   400 an answer or photo to fix · 404 code not available · 409 the form version changed
 //   413 photo too large · 429 too many requests · 503 the bot check or photo storage is unavailable
 
@@ -48,7 +48,7 @@ function findContact(qr: PublicQr, answers: Answers): ContactAnswer | null {
   return null
 }
 
-function buildReceipt(qr: PublicQr, answers: Answers, trackingId: string): FeedbackReceipt {
+function buildReceipt(qr: PublicQr, answers: Answers, trackingId: string | null): FeedbackReceipt {
   const contact = findContact(qr, answers)
   return {
     trackingId,
@@ -67,7 +67,7 @@ async function mockSubmit(qr: PublicQr, answers: Answers): Promise<FeedbackRecei
     .flatMap((question) => (answers[question.id] as string[] | undefined) ?? [])
 
   // Fixed so the tracking screens use the same demo case.
-  const trackingId = 'RX-1042'
+  const trackingId = 'RX-DEMA2345'
   registerCase({ caseId: trackingId, submittedAt: new Date().toISOString(), areas })
   return buildReceipt(qr, answers, trackingId)
 }
@@ -113,10 +113,10 @@ export async function submitResponse(
     ),
   )
 
-  const result = await postForm<{ trackingId: string }>(
+  const result = await postForm<{ trackingId?: string }>(
     `/public/v1/qr/${encodeURIComponent(qr.code)}/submissions`,
     body,
     { 'Idempotency-Key': idempotencyKey },
   )
-  return buildReceipt(qr, answers, result.trackingId)
+  return buildReceipt(qr, answers, result.trackingId ?? null)
 }

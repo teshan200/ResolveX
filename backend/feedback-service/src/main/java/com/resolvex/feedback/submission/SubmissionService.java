@@ -28,6 +28,7 @@ import com.resolvex.feedback.submission.AnswerRules.Checked;
 import com.resolvex.feedback.submission.PhotoSanitizer.Clean;
 import com.resolvex.feedback.submission.SubmissionRequests.Payload;
 import com.resolvex.feedback.submission.SubmissionResponses.Receipt;
+import com.resolvex.feedback.triage.Sentiment;
 import com.resolvex.feedback.triage.SubmissionTriage;
 import com.resolvex.feedback.triage.SubmissionTriageRepository;
 import com.resolvex.feedback.triage.TriageService;
@@ -124,7 +125,7 @@ public class SubmissionService {
 
 		Optional<Submission> earlier = this.submissions.findByQrCodeIdAndIdempotencyKey(target.qrCodeId(), key);
 		if (earlier.isPresent()) {
-			return new Receipt(earlier.get().getTrackingCode());
+			return receiptFor(earlier.get());
 		}
 
 		if (payload != null && payload.website() != null && !payload.website().isBlank()) {
@@ -153,7 +154,9 @@ public class SubmissionService {
 		String fingerprint = fingerprint(target, clientAddress, versionId, checked, cleaned);
 		Optional<String> sameAnswers = this.duplicates.find(fingerprint);
 		if (sameAnswers.isPresent()) {
-			return new Receipt(sameAnswers.get());
+			return this.submissions.findByTrackingCode(sameAnswers.get())
+				.map(this::receiptFor)
+				.orElseGet(() -> new Receipt(sameAnswers.get()));
 		}
 
 		// Last of the checks, and only once everything the customer can fix has passed: a token works only once, so
@@ -176,14 +179,14 @@ public class SubmissionService {
 					this.duplicates.remember(fingerprint, code);
 					// The feedback is safe by now. Classifying it never fails the customer's request.
 					this.triageService.triage(submissionId);
-					return new Receipt(code);
+					return receipt(submissionId, code);
 				}
 				catch (DataIntegrityViolationException ex) {
 					// Either the same request arrived twice at the same moment (the other one won), or this tracking
 					// code was already taken (about 1 in a trillion). In the second case, try a new code.
 					Optional<Submission> raced = this.submissions.findByQrCodeIdAndIdempotencyKey(target.qrCodeId(), key);
 					if (raced.isPresent()) {
-						return new Receipt(raced.get().getTrackingCode());
+						return receiptFor(raced.get());
 					}
 				}
 			}
@@ -194,6 +197,21 @@ public class SubmissionService {
 				stored.forEach((photo) -> this.storage.delete(photo.key()));
 			}
 		}
+	}
+
+	private Receipt receiptFor(Submission submission) {
+		return receipt(submission.getId(), submission.getTrackingCode());
+	}
+
+	/**
+	 * Praise gets no code. Anything else does, including a submission not classified yet: a complaint must never be
+	 * left without one.
+	 */
+	private Receipt receipt(UUID submissionId, String trackingCode) {
+		boolean praise = this.triages.findById(submissionId)
+			.map((triage) -> triage.getSentiment() == Sentiment.PRAISE)
+			.orElse(false);
+		return new Receipt(praise ? null : trackingCode);
 	}
 
 	// ------------------------------------------------------------------------------------------------- spam
