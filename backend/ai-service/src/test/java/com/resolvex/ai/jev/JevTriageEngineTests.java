@@ -58,7 +58,8 @@ class JevTriageEngineTests {
 		new JevTriageEngine(answering("COMPLAINT", "Branch Manager", "Waiter / Waitress")).assess(REQUEST);
 
 		assertThat(offered("owner")).containsExactly("Waiter / Waitress", "Branch Manager");
-		assertThat(offered("accused")).containsExactly("Waiter / Waitress", "Branch Manager", "NOBODY");
+		assertThat(offered("accused")).containsExactly("Waiter / Waitress", "Branch Manager", "SOMEONE_ELSE",
+				"NOBODY");
 	}
 
 	@Test
@@ -77,6 +78,16 @@ class JevTriageEngineTests {
 		assertThat(assessment.sentiment()).isEqualTo(Sentiment.PRAISE);
 		assertThat(assessment.accusedDesignation()).isNull();
 		assertThat(assessment.confidence()).isEqualTo(0.7);
+	}
+
+	@Test
+	void someoneWhoseRoleIsNotListedBlamesNobodyListed() {
+		Assessment assessment = new JevTriageEngine(answering("COMPLAINT", "Branch Manager", "SOMEONE_ELSE"))
+			.assess(REQUEST);
+
+		assertThat(assessment.accusedDesignation()).isNull();
+		assertThat(assessment.againstBranchManager()).isFalse();
+		assertThat(assessment.ownerDesignation()).isEqualTo("Branch Manager");
 	}
 
 	@Test
