@@ -5,6 +5,7 @@ import java.util.List;
 import com.resolvex.ai.triage.Assessment;
 import com.resolvex.ai.triage.RoutingLevel;
 import com.resolvex.ai.triage.Sentiment;
+import com.resolvex.ai.triage.TriageEngine;
 import com.resolvex.ai.triage.TriageRequest;
 
 import org.junit.jupiter.api.Test;
@@ -81,6 +82,19 @@ class JevSamplesLiveTests {
 					a.ownerDesignation(), a.accusedDesignation(), a.againstBranchManager(), a.priority(),
 					a.confidence());
 			assertThat(a.sentiment()).isEqualTo(Sentiment.COMPLAINT);
+		}
+	}
+
+	/** Printed for a person to judge. */
+	@Test
+	void showsWhoSupervisesWhom() {
+		List<String> levelTwo = HIERARCHY.get(1).designations();
+		for (String accused : List.of("Waiter / Waitress", "General Chef / Line Cook", "Cleaner / Housekeeper",
+				"Delivery Rider / Driver", "Cashier / POS Operator")) {
+			TriageEngine.Choice choice = this.engine
+				.chooseSupervisor("This person was very rude to me.", accused, levelTwo);
+			System.out.printf("SUPERVISOR %s -> %s | %.2f%n", accused, choice.designation(), choice.confidence());
+			assertThat(levelTwo).contains(choice.designation());
 		}
 	}
 

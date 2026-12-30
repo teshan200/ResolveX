@@ -13,6 +13,9 @@ public record TriageRequest(String text, List<RoutingLevel> levels) {
 
 	public static final String TENANT_ADMIN = "Tenant Admin";
 
+	/** The level every branch has above its own designations. */
+	public static final String BRANCH_MANAGER = "Branch Manager";
+
 	public TriageRequest {
 		if (text == null || text.isBlank()) {
 			throw new IllegalArgumentException("There is no text to read");

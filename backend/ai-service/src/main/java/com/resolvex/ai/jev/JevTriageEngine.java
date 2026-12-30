@@ -130,6 +130,27 @@ public class JevTriageEngine implements TriageEngine {
 		return new Assessment(sentiment, owner, accused, againstManager, priority, confidence);
 	}
 
+	@Override
+	public Choice chooseSupervisor(String text, String accusedDesignation, List<String> candidates) {
+		Map<String, String> options = new LinkedHashMap<>();
+		candidates.forEach((name) -> options.put(name, name));
+		ChoiceQuestion question = ChoiceQuestion.builder()
+			.text(CONTEXT + "It is a complaint about a staff member whose role is " + accusedDesignation
+					+ ". Which of these roles most directly supervises that person?")
+			.options(options)
+			.build();
+
+		DecisionResponse response;
+		try {
+			response = this.model.call(text, Map.of(OWNER, question));
+		}
+		catch (RuntimeException ex) {
+			throw new TriageUnavailableException("Jev could not be asked", ex);
+		}
+		ChoiceAnswer answer = answer(response, OWNER);
+		return new Choice(offered(answer.getValue(), options), confidence(answer));
+	}
+
 	/** Each designation with its place in the hierarchy, lowest level first. */
 	private static Map<String, String> describe(List<RoutingLevel> levels) {
 		Map<String, String> designations = new LinkedHashMap<>();
