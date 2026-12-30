@@ -177,3 +177,19 @@ jobs:
       - name: Create service schemas
         run: PGPASSWORD=resolvex_dev psql -h localhost -U resolvex -d resolvex -f ../db/init/04-sla.sql
       - run: mvn -B verify
+
+  # No database. The tests use a stand-in for Jev, so no API key is needed.
+  ai-service:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/ai-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          cache-dependency-path: backend/ai-service/pom.xml
+      - run: mvn -B verify
