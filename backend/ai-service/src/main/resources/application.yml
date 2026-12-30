@@ -1,0 +1,29 @@
+server:
+  port: 8086
+
+spring:
+  application:
+    name: ai-service
+  config:
+    import: optional:file:.env[.properties]
+  ai:
+    # Jev, TypeSafe AI's decision model. The key lives only in .env.
+    systemone:
+      api-key: ${TYPESAFE_API_KEY:}
+      # A customer is waiting for the answer, so give up quickly; the feedback is classified later instead.
+      timeout: 4s
+      retry:
+        max-retries: 1
+        timeout: 8s
+      decision:
+        model: jev-latest
+
+internal:
+  # Shared with the services that call this one.
+  api-key: ${INTERNAL_API_KEY:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
