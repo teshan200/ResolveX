@@ -6,6 +6,17 @@ spring:
     name: ai-service
   config:
     import: optional:file:.env[.properties]
+  ai:
+    # Jev, TypeSafe AI's decision model. The key lives only in .env.
+    systemone:
+      api-key: ${TYPESAFE_API_KEY:}
+      # A customer is waiting for the answer, so give up quickly; the feedback is classified later instead.
+      timeout: 4s
+      retry:
+        max-retries: 1
+        timeout: 8s
+      decision:
+        model: jev-latest
 
 management:
   endpoints:
