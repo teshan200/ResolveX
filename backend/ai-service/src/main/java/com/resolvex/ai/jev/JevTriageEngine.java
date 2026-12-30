@@ -39,6 +39,9 @@ public class JevTriageEngine implements TriageEngine {
 
 	static final String NOBODY = "NOBODY";
 
+	/** A person is complained about, but their role is not one the branch has. */
+	static final String SOMEONE_ELSE = "SOMEONE_ELSE";
+
 	private static final String CONTEXT = "A customer of a restaurant sent this feedback. It may be written in "
 			+ "English, Sinhala, Singlish (Sinhala in English letters) or a mix. ";
 
@@ -90,6 +93,10 @@ public class JevTriageEngine implements TriageEngine {
 				.build());
 		}
 		Map<String, String> people = new LinkedHashMap<>(designations);
+		// Without this the model has to pick the nearest listed role, and blames someone who did nothing.
+		people.put(SOMEONE_ELSE,
+				"It is about a particular person, but their role is not among the others listed here. Choose this "
+						+ "rather than a similar or more senior role");
 		people.put(NOBODY, "The complaint is not about how a particular person behaved or did their work");
 		questions.put(ACCUSED,
 				ChoiceQuestion.builder()
@@ -115,13 +122,16 @@ public class JevTriageEngine implements TriageEngine {
 		String owner = (ownerAnswer != null) ? offered(ownerAnswer.getValue(), designations)
 				: designations.keySet().iterator().next();
 
-		String accused = answer(response, ACCUSED).getValue();
-		accused = NOBODY.equals(accused) ? null : offered(accused, designations);
+		String about = answer(response, ACCUSED).getValue();
+		boolean someoneElse = SOMEONE_ELSE.equals(about);
+		String accused = (someoneElse || NOBODY.equals(about)) ? null : offered(about, designations);
 
 		if (!response.hasAnswer(AGAINST_MANAGER) || response.isRefused(AGAINST_MANAGER)) {
 			throw new TriageUnavailableException("Jev gave no answer");
 		}
-		boolean againstManager = sentiment == Sentiment.COMPLAINT && response.getYesNo(AGAINST_MANAGER).isYes();
+		// A person outside the list is not the Branch Manager, who is always on it.
+		boolean againstManager = sentiment == Sentiment.COMPLAINT && !someoneElse
+				&& response.getYesNo(AGAINST_MANAGER).isYes();
 
 		// How sure we are of what matters: of the assignment for a complaint, of it being praise otherwise.
 		double confidence = (sentiment == Sentiment.PRAISE || ownerAnswer == null) ? confidence(sentimentAnswer)

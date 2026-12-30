@@ -98,4 +98,22 @@ class JevSamplesLiveTests {
 		}
 	}
 
+	/** A branch with no waiters: a complaint about one must not be put on whoever is listed. */
+	@Test
+	void doesNotBlameAListedRoleForSomeoneElse() {
+		List<RoutingLevel> managersOnly = List.of(new RoutingLevel(2, List.of("Assistant Branch Manager")),
+				new RoutingLevel(3, List.of("Branch Manager")));
+
+		for (String text : List.of("The waiter was very rude to us.", "waiter godak rude, apita saddeta katha kala",
+				"The assistant branch manager was very rude to us.", "The branch manager shouted at me.")) {
+			Assessment a = this.engine.assess(new TriageRequest(text, managersOnly));
+			System.out.printf("ELSE \"%s\" -> owner=%s | accused=%s | manager=%s%n", text, a.ownerDesignation(),
+					a.accusedDesignation(), a.againstBranchManager());
+			if (text.contains("waiter")) {
+				assertThat(a.accusedDesignation()).isNull();
+				assertThat(a.againstBranchManager()).isFalse();
+			}
+		}
+	}
+
 }
