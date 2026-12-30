@@ -28,6 +28,9 @@ import com.resolvex.feedback.submission.AnswerRules.Checked;
 import com.resolvex.feedback.submission.PhotoSanitizer.Clean;
 import com.resolvex.feedback.submission.SubmissionRequests.Payload;
 import com.resolvex.feedback.submission.SubmissionResponses.Receipt;
+import com.resolvex.feedback.triage.SubmissionTriage;
+import com.resolvex.feedback.triage.SubmissionTriageRepository;
+import com.resolvex.feedback.triage.TriageService;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -86,9 +89,15 @@ public class SubmissionService {
 
 	private final CaptchaVerifier captcha;
 
-	public SubmissionService(QrService qrCodes, SubmissionRepository submissions, SubmissionAnswerRepository answers,
+	private final SubmissionTriageRepository triages;
+
+	private final TriageService triageService;
+
+	public SubmissionService(SubmissionTriageRepository triages, TriageService triageService, QrService qrCodes, SubmissionRepository submissions, SubmissionAnswerRepository answers,
 			SubmissionFileRepository files, FileStorage storage, PlatformTransactionManager transactionManager,
 			JsonMapper json, Clock clock, SpamProperties spam, DuplicateGuard duplicates, CaptchaVerifier captcha) {
+		this.triages = triages;
+		this.triageService = triageService;
 		this.captcha = captcha;
 		this.spam = spam;
 		this.duplicates = duplicates;
@@ -165,6 +174,8 @@ public class SubmissionService {
 							(status) -> insert(target, submissionId, versionId, key, code, checked, stored));
 					saved = true;
 					this.duplicates.remember(fingerprint, code);
+					// The feedback is safe by now. Classifying it never fails the customer's request.
+					this.triageService.triage(submissionId);
 					return new Receipt(code);
 				}
 				catch (DataIntegrityViolationException ex) {
@@ -297,6 +308,8 @@ public class SubmissionService {
 			List<Checked> checked, List<Stored> stored) {
 		Submission submission = this.submissions.saveAndFlush(new Submission(submissionId, target.tenantId(),
 				target.qrCodeId(), versionId, target.branchId(), trackingCode, key, this.clock.instant()));
+		// Waiting to be classified, saved together with the submission so none is ever forgotten.
+		this.triages.saveAndFlush(new SubmissionTriage(submission.getId(), target.tenantId(), this.clock.instant()));
 		Map<String, Stored> photoByQuestion = new LinkedHashMap<>();
 		stored.forEach((photo) -> photoByQuestion.put(photo.questionId(), photo));
 

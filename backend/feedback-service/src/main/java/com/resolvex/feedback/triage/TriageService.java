@@ -1,0 +1,157 @@
+package com.resolvex.feedback.triage;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.resolvex.feedback.form.FormVersion;
+import com.resolvex.feedback.form.FormVersionRepository;
+import com.resolvex.feedback.submission.Submission;
+import com.resolvex.feedback.submission.SubmissionAnswerRepository;
+import com.resolvex.feedback.submission.SubmissionRepository;
+
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Classifies a saved submission and, for a complaint, records who gets it. It never fails the caller: whatever goes
+ * wrong, the submission is already saved and its row stays PENDING.
+ */
+@Service
+public class TriageService {
+
+	static final String BRANCH_MANAGER = "Branch Manager";
+
+	static final Duration RETRY_AFTER = Duration.ofMinutes(1);
+
+	private static final Logger log = LoggerFactory.getLogger(TriageService.class);
+
+	private final SubmissionRepository submissions;
+
+	private final SubmissionAnswerRepository answers;
+
+	private final FormVersionRepository versions;
+
+	private final SubmissionTriageRepository triages;
+
+	private final SubmissionAssignmentRepository assignments;
+
+	private final RoutingClient routing;
+
+	private final AiTriageClient ai;
+
+	private final TriageProperties properties;
+
+	private final TransactionTemplate transaction;
+
+	private final JsonMapper json;
+
+	private final Clock clock;
+
+	public TriageService(SubmissionRepository submissions, SubmissionAnswerRepository answers,
+			FormVersionRepository versions, SubmissionTriageRepository triages,
+			SubmissionAssignmentRepository assignments, RoutingClient routing, AiTriageClient ai,
+			TriageProperties properties, PlatformTransactionManager transactionManager, JsonMapper json, Clock clock) {
+		this.submissions = submissions;
+		this.answers = answers;
+		this.versions = versions;
+		this.triages = triages;
+		this.assignments = assignments;
+		this.routing = routing;
+		this.ai = ai;
+		this.properties = properties;
+		this.transaction = new TransactionTemplate(transactionManager);
+		this.json = json;
+		this.clock = clock;
+	}
+
+	/** What is needed to classify one submission. */
+	private record Work(UUID tenantId, UUID branchId, String text) {
+	}
+
+	/** Classifies the submission if it is still waiting. Without the internal key it is left waiting. */
+	public void triage(UUID submissionId) {
+		if (this.properties.internalApiKey() == null || this.properties.internalApiKey().isBlank()) {
+			return;
+		}
+		try {
+			Work work = this.transaction.execute((status) -> read(submissionId));
+			if (work == null) {
+				return;
+			}
+			// The calls are made outside a transaction, so no database connection is held while waiting.
+			RoutingHierarchy hierarchy = this.routing.forBranch(work.tenantId(), work.branchId());
+			TriageResult result = work.text().isEmpty() ? unread(hierarchy)
+					: this.ai.classify(work.text(), hierarchy.levels());
+			this.transaction.executeWithoutResult((status) -> save(submissionId, hierarchy, result));
+		}
+		catch (RuntimeException ex) {
+			// Only the kind of failure is logged, never what the customer wrote.
+			log.warn("Triage of submission {} did not work: {}", submissionId, ex.getMessage());
+			postpone(submissionId);
+		}
+	}
+
+	private Work read(UUID submissionId) {
+		SubmissionTriage triage = this.triages.findById(submissionId).orElse(null);
+		if (triage == null || triage.getStatus() != TriageStatus.PENDING) {
+			return null;
+		}
+		Submission submission = this.submissions.findById(submissionId).orElseThrow();
+		FormVersion version = this.versions.findById(submission.getFormVersionId()).orElseThrow();
+		String text = FeedbackText.of(version.getQuestions(),
+				this.answers.findBySubmissionIdAndTenantId(submissionId, submission.getTenantId()), this.json);
+		return new Work(submission.getTenantId(), submission.getBranchId(), text);
+	}
+
+	/** Nothing a model could read (only a photo or contact details): a person has to look at it. */
+	private static TriageResult unread(RoutingHierarchy hierarchy) {
+		int managerLevel = hierarchy.levels()
+			.stream()
+			.filter((level) -> level.designations().contains(BRANCH_MANAGER))
+			.mapToInt(RoutingHierarchy.Level::level)
+			.findFirst()
+			.orElseThrow(() -> new TriageUnavailableException("The hierarchy has no Branch Manager level"));
+		return new TriageResult(Sentiment.COMPLAINT, BRANCH_MANAGER, managerLevel, null, false, Priority.NORMAL, null,
+				true);
+	}
+
+	private void save(UUID submissionId, RoutingHierarchy hierarchy, TriageResult result) {
+		SubmissionTriage triage = this.triages.findById(submissionId).orElseThrow();
+		if (triage.getStatus() != TriageStatus.PENDING) {
+			return;
+		}
+		boolean complaint = result.sentiment() == Sentiment.COMPLAINT;
+		triage.complete(result.sentiment(), complaint ? result.priority() : null, result.confidence(),
+				result.needsReview(), this.clock.instant());
+		this.triages.save(triage);
+		if (complaint) {
+			boolean unfilled = BRANCH_MANAGER.equals(result.assignedDesignation())
+					&& !hierarchy.branchManagerFilled();
+			this.assignments.save(new SubmissionAssignment(submissionId, triage.getTenantId(),
+					result.assignedDesignation(), result.assignedLevel(), unfilled, result.accusedDesignation(),
+					result.againstBranchManager(), this.clock.instant()));
+		}
+	}
+
+	private void postpone(UUID submissionId) {
+		try {
+			this.transaction.executeWithoutResult((status) -> this.triages.findById(submissionId)
+				.filter((triage) -> triage.getStatus() == TriageStatus.PENDING)
+				.ifPresent((triage) -> {
+					triage.retryAt(this.clock.instant().plus(RETRY_AFTER));
+					this.triages.save(triage);
+				}));
+		}
+		catch (RuntimeException ex) {
+			log.warn("Could not record the failed triage of submission {}", submissionId);
+		}
+	}
+
+}
