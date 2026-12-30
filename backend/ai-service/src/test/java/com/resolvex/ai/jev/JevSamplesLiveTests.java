@@ -2,7 +2,10 @@ package com.resolvex.ai.jev;
 
 import java.util.List;
 
+import com.resolvex.ai.triage.Assessment;
+import com.resolvex.ai.triage.RoutingLevel;
 import com.resolvex.ai.triage.Sentiment;
+import com.resolvex.ai.triage.TriageRequest;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -38,22 +41,47 @@ class JevSamplesLiveTests {
 			new Sample("toilet eka apirisidui", Sentiment.COMPLAINT),
 			new Sample("ada kewata passe godak sathutui, thank you", Sentiment.PRAISE));
 
+	private static final List<RoutingLevel> HIERARCHY = List.of(
+			new RoutingLevel(1, List.of("Waiter / Waitress", "Busser / Table Cleaner", "Cashier / POS Operator",
+					"Cleaner / Housekeeper", "Delivery Rider / Driver", "General Chef / Line Cook")),
+			new RoutingLevel(2, List.of("Head Waiter", "Head Chef / Kitchen Manager", "Cleaning Supervisor",
+					"Delivery Supervisor")),
+			new RoutingLevel(3, List.of("Floor Supervisor")),
+			new RoutingLevel(4, List.of("Branch Manager")));
+
+	private static final List<String> ROUTING = List.of("The waiter was rude to us.",
+			"There was a piece of glass in my rice.", "My bill was wrong, I was charged twice.",
+			"The branch manager shouted at me in front of everyone.", "The washroom floor was wet and dirty.",
+			"waiter godak rude, apita saddeta katha kala");
+
 	@Autowired
-	private SentimentClassifier classifier;
+	private JevTriageEngine engine;
 
 	@Test
 	void readsEnglishSinhalaAndSinglish() {
 		int right = 0;
 		for (int i = 0; i < SAMPLES.size(); i++) {
 			Sample sample = SAMPLES.get(i);
-			SentimentClassifier.Reading reading = this.classifier.classify(sample.text());
+			Assessment assessment = this.engine.assess(new TriageRequest(sample.text(), HIERARCHY));
 			System.out.printf("SAMPLE %d expected=%s got=%s confidence=%.2f%n", i + 1, sample.expected(),
-					reading.sentiment(), reading.confidence());
-			if (reading.sentiment() == sample.expected()) {
+					assessment.sentiment(), assessment.confidence());
+			if (assessment.sentiment() == sample.expected()) {
 				right++;
 			}
 		}
 		assertThat(right).isEqualTo(SAMPLES.size());
+	}
+
+	/** Printed for a person to judge: who should get a complaint is not one fixed answer. */
+	@Test
+	void showsWhereComplaintsGo() {
+		for (String text : ROUTING) {
+			Assessment a = this.engine.assess(new TriageRequest(text, HIERARCHY));
+			System.out.printf("ROUTE \"%s\" -> owner=%s | accused=%s | manager=%s | %s | %.2f%n", text,
+					a.ownerDesignation(), a.accusedDesignation(), a.againstBranchManager(), a.priority(),
+					a.confidence());
+			assertThat(a.sentiment()).isEqualTo(Sentiment.COMPLAINT);
+		}
 	}
 
 }

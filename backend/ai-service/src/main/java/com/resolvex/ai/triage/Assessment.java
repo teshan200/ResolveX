@@ -4,10 +4,11 @@ package com.resolvex.ai.triage;
  * The engine's reading of one feedback. These are suggestions only: the routing rules decide who is assigned.
  *
  * @param sentiment praise or complaint
- * @param ownerDesignation who can deal with the problem; null for praise
+ * @param ownerDesignation who can deal with the problem; may be null for praise
  * @param accusedDesignation the designation of the person complained about, or null when nobody is
  * @param againstBranchManager whether the complaint is about the Branch Manager's own conduct
- * @param priority how urgent it is; null for praise
+ * @param priority how urgent it is; may be null for praise. The suggestions are kept for praise too, in case
+ *            the routing rules decide an unsure praise is a complaint
  * @param confidence how sure the engine is, from 0 to 1
  */
 public record Assessment(Sentiment sentiment, String ownerDesignation, String accusedDesignation,
