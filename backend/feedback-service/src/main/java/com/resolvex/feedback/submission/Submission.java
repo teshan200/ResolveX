@@ -8,7 +8,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** One form a customer submitted after scanning a QR code. Never changed after it is saved, except for the case id. */
+/** One form a customer submitted after scanning a QR code. Never changed after it is saved. */
 @Entity
 @Table(name = "submissions")
 public class Submission {
@@ -34,10 +34,6 @@ public class Submission {
 	@Column(name = "idempotency_key", nullable = false, updatable = false)
 	private String idempotencyKey;
 
-	/** Set by the ticket service when it creates the case; empty until then. */
-	@Column(name = "case_id")
-	private UUID caseId;
-
 	@Column(name = "submitted_at", nullable = false, updatable = false)
 	private Instant submittedAt;
 
@@ -54,10 +50,6 @@ public class Submission {
 		this.trackingCode = trackingCode;
 		this.idempotencyKey = idempotencyKey;
 		this.submittedAt = submittedAt;
-	}
-
-	public void linkCase(UUID caseId) {
-		this.caseId = caseId;
 	}
 
 	public UUID getId() {
@@ -86,10 +78,6 @@ public class Submission {
 
 	public String getIdempotencyKey() {
 		return this.idempotencyKey;
-	}
-
-	public UUID getCaseId() {
-		return this.caseId;
 	}
 
 	public Instant getSubmittedAt() {

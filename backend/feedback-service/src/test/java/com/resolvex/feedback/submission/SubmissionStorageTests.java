@@ -1,7 +1,6 @@
 package com.resolvex.feedback.submission;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -115,7 +114,6 @@ class SubmissionStorageTests {
 		assertEquals(saved.getId(), read.getId());
 		assertEquals(BRANCH, read.getBranchId());
 		assertEquals(setup.versionId(), read.getFormVersionId());
-		assertNull(read.getCaseId());
 		assertEquals(3, this.answers.findBySubmissionIdAndTenantId(read.getId(), TENANT).size());
 		List<SubmissionFile> photos = this.files.findBySubmissionIdAndTenantId(read.getId(), TENANT);
 		assertEquals(1, photos.size());
@@ -203,18 +201,6 @@ class SubmissionStorageTests {
 				Integer.class, saved.getId()));
 		assertEquals(0, this.jdbc.queryForObject("SELECT count(*) FROM submission_files WHERE submission_id = ?",
 				Integer.class, saved.getId()));
-	}
-
-	@Test
-	void theCaseCanBeLinkedLater() {
-		Submission saved = save(TENANT, newQrCode(TENANT), "RX-LLLL6677", "key-1");
-		UUID caseId = UUID.randomUUID();
-		saved.linkCase(caseId);
-		this.submissions.saveAndFlush(saved);
-		this.entityManager.clear();
-
-		assertEquals(caseId, this.submissions.findByTrackingCode("RX-LLLL6677").orElseThrow().getCaseId());
-		assertTrue(this.submissions.existsByTrackingCode("RX-LLLL6677"));
 	}
 
 }
