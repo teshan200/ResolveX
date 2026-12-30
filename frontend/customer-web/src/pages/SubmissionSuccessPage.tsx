@@ -6,7 +6,6 @@ import {
   CheckCircleIcon,
   CheckIcon,
   CopyIcon,
-  MailIcon,
   UserCheckIcon,
 } from '../components/icons'
 import { Button, FormCard } from '../components/ui'
@@ -63,7 +62,7 @@ export function SubmissionSuccessPage() {
   const [copied, setCopied] = useState(false)
 
   // Opened directly (not via a submission): there is nothing to confirm, so go back to the form.
-  if (!receipt) return <Navigate to={`/feedback/${qrId}`} replace />
+  if (!receipt) return <Navigate to={`/f/${qrId}`} replace />
 
   const firstName = receipt.name?.split(' ')[0]
 
@@ -93,7 +92,7 @@ export function SubmissionSuccessPage() {
   return (
     <div className="flex flex-col gap-5 px-4 pt-8 pb-4">
       <SuccessHeading name={firstName}>
-        Your feedback reached the {receipt.branch} team. A manager will review it within 15 minutes.
+        Your feedback reached the {receipt.branch} team.
       </SuccessHeading>
 
       <div className="flex items-center gap-3 rounded-xl border border-line bg-surface p-4">
@@ -120,13 +119,13 @@ export function SubmissionSuccessPage() {
         />
         <Step
           icon={<UserCheckIcon />}
-          title="Reviewed by the branch team"
-          detail="Usually within 15 minutes"
+          title="Reviewed by the team"
+          detail="The right person will look into it"
         />
         <Step
-          icon={<MailIcon />}
-          title={receipt.email ? 'We’ll email you when it’s resolved' : 'Track progress with your tracking ID'}
-          detail={receipt.email ?? 'No email given — keep your tracking ID safe'}
+          icon={<CopyIcon />}
+          title="Keep your tracking ID"
+          detail="You will need it to ask about this feedback"
         />
       </FormCard>
 
@@ -143,7 +142,7 @@ export function SubmissionSuccessPage() {
           variant="ghost"
           size="lg"
           className="w-full text-base text-content-secondary"
-          onClick={() => navigate(`/feedback/${qrId}`)}
+          onClick={() => navigate(`/f/${qrId}`, { replace: true })}
         >
           Done
         </Button>
