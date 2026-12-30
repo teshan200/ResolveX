@@ -16,7 +16,9 @@ public record RoutingLevel(int level, List<String> designations) {
 				|| designations.stream().anyMatch((name) -> name == null || name.isBlank())) {
 			throw new IllegalArgumentException("A level needs at least one named designation");
 		}
-		designations = List.copyOf(designations);
+		designations = designations.stream()
+			.map((name) -> name.equalsIgnoreCase(TriageRequest.BRANCH_MANAGER) ? TriageRequest.BRANCH_MANAGER : name)
+			.toList();
 	}
 
 }
