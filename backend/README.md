@@ -267,11 +267,11 @@ A customer who scanned a QR code sends the filled form without signing in. The l
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /public/v1/qr/{code}/submissions` | **No sign-in.** `multipart/form-data` with the header `Idempotency-Key` (8 to 100 letters, digits or `- _ . :`, a new random one per form) and these parts: `payload` (JSON, below) and one `file:<questionId>` part per photo. 201 `{ "trackingId": "RX-XXXXXXXX" }`. |
+| `POST /public/v1/qr/{code}/submissions` | **No sign-in.** `multipart/form-data` with the header `Idempotency-Key` (8 to 100 letters, digits or `- _ . :`, a new random one per form) and these parts: `payload` (JSON, below) and one `file:<questionId>` part per photo. 201 `{ "trackingId": "RX-XXXXXXXX" }`, or `{}` when the feedback is praise (see Triage below). |
 
 `payload` is `{ versionId, answers: [{ questionId, type, value }], website, fillMillis, captchaToken }`. `versionId` must be the live version of the form (a retired one gives 409 "This form was updated"). Values: a number 1 to 5 for a rating, text (up to 1000 characters) for text, choice and dropdown, a list of option texts for tiles, `{ name, contact }` for contact details. Optional questions may be left out. A photo question needs its `file:<questionId>` part (its answer entry is optional and its value ignored).
 
-**Tracking ID.** `RX-` and 8 characters from a set without look-alikes (no 0, O, 1, I). It is random (about 40 bits), unique in the database, and shown to the customer after submitting.
+**Tracking ID.** `RX-` and 8 characters from a set without look-alikes (no 0, O, 1, I). It is random (about 40 bits) and unique in the database. It is the only identifier of a submission for its customer. Every submission has one; the customer is shown it unless the feedback is praise.
 
 **Retries.** The same `Idempotency-Key` on the same QR code returns the tracking ID of the submission already made, so a double tap or a bad connection never saves twice. Errors are `{ status, message, errors }`, with `errors` keyed by question id (or `answers`, `versionId`, `idempotencyKey`, `form`, `captcha`, `file:<questionId>`).
 
@@ -293,9 +293,41 @@ A customer who scanned a QR code sends the filled form without signing in. The l
 | Same answers again from the same address to the same QR code (`resolvex.spam.duplicate-window`) | 10 minutes | the first tracking ID, no second row |
 | Cloudflare Turnstile (`captchaToken`, secret `TURNSTILE_SECRET_KEY`) | on when a secret is set | 400 `errors.captcha`; 503 when Cloudflare cannot be reached |
 
-Notes: the limits and the duplicate memory are kept in the memory of one running service, so with several instances each counts separately (move them to the gateway or a shared store then). The customer's address is the one the web server reports; behind a gateway set `server.forward-headers-strategy=native` so it is not the gateway's address. The Turnstile token works once, so it is checked only after the answers and photos have passed, and the customer app must ask for a new token after any error. Without `TURNSTILE_SECRET_KEY` no CAPTCHA is checked (development only, a warning is logged). No cookies are used and nothing is judged by AI.
+Notes: the limits and the duplicate memory are kept in the memory of one running service, so with several instances each counts separately (move them to the gateway or a shared store then). The customer's address is the one the web server reports; behind a gateway set `server.forward-headers-strategy=native` so it is not the gateway's address. The Turnstile token works once, so it is checked only after the answers and photos have passed, and the customer app must ask for a new token after any error. Without `TURNSTILE_SECRET_KEY` no CAPTCHA is checked (development only, a warning is logged). No cookies are used, and none of these checks uses AI.
 
 **Data.** Tables `submissions`, `submission_answers` and `submission_files` (migration `V3__create_submissions.sql`) have `tenant_id` on every row, and the database refuses a row that mixes companies (composite foreign keys). An answer is stored as JSON; a photo answer holds `{ "fileId": ... }` pointing at its row in `submission_files`. `branch_id` is a plain value, as for QR codes.
+
+### Triage (feedback-service)
+
+Every saved submission is classified as praise or a complaint, and a complaint is given to a role in that branch.
+
+1. The submission is saved together with a `PENDING` row in `submission_triage`, in one transaction.
+2. feedback-service asks org-service for the branch's routing hierarchy, then ai-service what the feedback is.
+3. The row becomes `DONE`. A complaint also gets a row in `submission_assignments` (designation, level, the accused designation, whether that level is unfilled, and the time).
+4. A customer whose feedback is praise gets a thank you and no tracking ID. Everyone else gets the tracking ID, including while the submission is still `PENDING`.
+
+This happens during the submit request, so the customer may wait a few seconds. A failure never loses the feedback: the row stays `PENDING` and a job inside feedback-service (every `resolvex.triage.retry-every`, 30 s) tries again after 1, 2, 4... minutes, at most an hour apart, without giving up. With several instances this job would need a lock.
+
+| What the customer sent | Result |
+|---|---|
+| A written comment | ai-service decides |
+| Only star ratings, any of them 3 or lower | complaint, Branch Manager, needs review; no model asked |
+| Only star ratings, all 4 or 5 | praise; no model asked |
+| No comment, a low rating and some options picked | a complaint; ai-service chooses the role |
+| Only a photo or contact details | complaint, Branch Manager, needs review; no model asked |
+
+What is sent to ai-service: each question with its answer, and the designation names. Contact details and photos are never sent. Anything the customer types in a comment is sent as typed.
+
+Set in `backend/feedback-service/.env`:
+
+| Variable | What it is |
+|---|---|
+| `AI_SERVICE_URL` | where ai-service runs (default `http://localhost:8086`) |
+| `INTERNAL_API_KEY` | the same long random value as in org-service and ai-service. While it is empty, submissions stay `PENDING` |
+
+To run the whole flow, start tenant-service, org-service (8082), ai-service (8086) and feedback-service (8083), then the customer app.
+
+Not built yet: escalation by SLA timers, a screen where staff see their assigned complaints, and tracking lookup by tracking ID (the customer app's tracking screens show sample data).
 
 ## sla-service (SLA policies)
 
@@ -324,7 +356,7 @@ The schema user comes from `db/init/04-sla.sql` (apply it by hand on an existing
 
 ## ai-service (AI triage)
 
-Decides whether a feedback is praise or a complaint and, for a complaint, who gets it and how urgent it is. It uses Jev, TypeSafe AI's decision model, through Spring AI 2.1. It has no database and stores nothing. Nothing calls it yet; feedback-service will.
+Decides whether a feedback is praise or a complaint and, for a complaint, who gets it and how urgent it is. It uses Jev, TypeSafe AI's decision model, through Spring AI 2.1. It has no database and stores nothing. feedback-service calls it for each submission.
 
 Copy `backend/ai-service/.env.example` to `.env` next to it and set:
 
@@ -379,6 +411,8 @@ The model only suggests. These rules decide, in this order:
 4. Below 0.5, the Branch Manager gets it, marked `needsReview`.
 5. A complaint about a member of staff goes to the level above them.
 6. Otherwise it goes to the designation that can deal with it.
+
+When the person complained about has a role the branch does not have, no listed role is recorded as accused.
 
 Priority is `CRITICAL`, `HIGH`, `MEDIUM` or `NORMAL`, the same names sla-service uses.
 
