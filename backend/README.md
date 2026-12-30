@@ -25,6 +25,7 @@ backend/
   org-service/              branches, employees, hierarchy for the tenant dashboard (port 8082)
   feedback-service/         feedback forms and their versions (port 8083)
   sla-service/              SLA policies per company (port 8085)
+  ai-service/               reads feedback and suggests who gets a complaint (port 8086)
   gateway/                  planned (port 8080)
 ```
 
@@ -300,6 +301,72 @@ mvn spring-boot:run
 ```
 
 The schema user comes from `db/init/04-sla.sql` (apply it by hand on an existing data volume, as for org-service); the table is created by Flyway. Settings and `.env` work as for tenant-service (`sla-service/.env.example`).
+
+## ai-service (AI triage)
+
+Decides whether a feedback is praise or a complaint and, for a complaint, who gets it and how urgent it is. It uses Jev, TypeSafe AI's decision model, through Spring AI 2.1. It has no database and stores nothing. Nothing calls it yet; feedback-service will.
+
+Copy `backend/ai-service/.env.example` to `.env` next to it and set:
+
+| Variable | What it is |
+|---|---|
+| `TYPESAFE_API_KEY` | API key from TypeSafe AI. Never commit it |
+| `INTERNAL_API_KEY` | A long random value, shared with the services that call this one |
+
+The service does not start without `INTERNAL_API_KEY`.
+
+```bash
+cd backend/ai-service
+./mvnw spring-boot:run
+```
+
+Every request except `/actuator/health` needs the header `X-Internal-Key`.
+
+`POST /internal/v1/triage`
+
+```json
+{
+  "text": "The waiter was very rude to us.",
+  "levels": [
+    { "level": 1, "designations": ["Waiter / Waitress"] },
+    { "level": 2, "designations": ["Head Waiter"] }
+  ]
+}
+```
+
+`levels` is the company's own hierarchy, lowest level first. Do not include the Tenant Admin. The Branch Manager level is added above the others if it is missing. Send no names, contact details or photos.
+
+```json
+{
+  "sentiment": "COMPLAINT",
+  "assignedDesignation": "Head Waiter",
+  "assignedLevel": 2,
+  "accusedDesignation": "Waiter / Waitress",
+  "againstBranchManager": false,
+  "priority": "HIGH",
+  "confidence": 0.64,
+  "needsReview": false
+}
+```
+
+Answers: `400` for a bad request, `401` without the key, `503` when the feedback cannot be classified right now (try again later).
+
+The model only suggests. These rules decide, in this order:
+
+1. Praise with confidence of 0.5 or more: nobody is assigned.
+2. Praise below 0.5 is treated as a complaint.
+3. A complaint about the Branch Manager goes to the Tenant Admin, and nothing else does.
+4. Below 0.5, the Branch Manager gets it, marked `needsReview`.
+5. A complaint about a member of staff goes to the level above them.
+6. Otherwise it goes to the designation that can deal with it.
+
+Priority is `CRITICAL`, `HIGH`, `MEDIUM` or `NORMAL`, the same names sla-service uses.
+
+`./mvnw test` never calls Jev. To try made-up sample sentences against the real service with your key:
+
+```bash
+RUN_JEV_SAMPLES=true ./mvnw test -Dtest=JevSamplesLiveTests
+```
 
 ## Conventions
 
