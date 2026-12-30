@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.AfterEach;
@@ -21,8 +22,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.resolvex.org.branch.Branch;
 import com.resolvex.org.branch.BranchRepository;
 import com.resolvex.org.branch.BranchStatus;
+import com.resolvex.org.employee.Employee;
+import com.resolvex.org.employee.EmployeeRepository;
+import com.resolvex.org.employee.EmployeeStatus;
 import com.resolvex.org.hierarchy.DesignationRepository;
 import com.resolvex.org.hierarchy.HierarchyLevelRepository;
+import com.resolvex.org.hierarchy.HierarchyService;
 
 /** Real database. Seeding a hierarchy commits on its own, so what is created here is removed afterwards. */
 @SpringBootTest(properties = "resolvex.internal.api-key=test-internal-key")
@@ -33,11 +38,19 @@ class RoutingApiTests {
 
 	private final UUID branch = UUID.randomUUID();
 
+	private final UUID otherBranch = UUID.randomUUID();
+
 	@Autowired
 	private MockMvc mockMvc;
 
 	@Autowired
 	private BranchRepository branches;
+
+	@Autowired
+	private EmployeeRepository employees;
+
+	@Autowired
+	private HierarchyService hierarchy;
 
 	@Autowired
 	private HierarchyLevelRepository levels;
@@ -57,7 +70,8 @@ class RoutingApiTests {
 	@AfterEach
 	void removeWhatWasCreated() {
 		new TransactionTemplate(this.transactions).executeWithoutResult((status) -> {
-			this.branches.deleteById(this.branch);
+			this.employees.deleteAll(this.employees.findByTenantIdAndRemovedAtIsNull(this.tenant));
+			this.branches.deleteAllById(List.of(this.branch, this.otherBranch));
 			this.designations.deleteAll(this.designations.findByTenantId(this.tenant));
 			this.levels.deleteAllForTenant(this.tenant);
 		});
@@ -69,14 +83,42 @@ class RoutingApiTests {
 				.header("X-Internal-Key", "test-internal-key"));
 	}
 
+	/** Adds someone to the branch. A null designation means they are its Branch Manager. */
+	private void employ(String designation, EmployeeStatus state, UUID atBranch) {
+		UUID role = (designation == null) ? null : this.hierarchy.directory(this.tenant).placed(designation).getId();
+		UUID id = UUID.randomUUID();
+		this.employees.save(new Employee(id, this.tenant, atBranch, "Test Person", id + "@spicegarden.lk", role,
+				designation == null, state, Instant.now()));
+	}
+
 	@Test
-	void listsTheLevelsLowestFirstWithTheBranchManagerOnTop() throws Exception {
+	void listsOnlyRolesHeldByActiveStaffOfTheBranchLowestFirst() throws Exception {
+		employ("Head Waiter", EmployeeStatus.ACTIVE, this.branch);
+		employ("Waiter / Waitress", EmployeeStatus.ACTIVE, this.branch);
+		employ("Waiter / Waitress", EmployeeStatus.ACTIVE, this.branch);
+		employ("Cashier / POS Operator", EmployeeStatus.INACTIVE, this.branch);
+		this.branches.save(new Branch(this.otherBranch, this.tenant, "Galle", "2 Fort Road", "0912000000",
+				"galle@spicegarden.lk", BranchStatus.ACTIVE, Instant.now()));
+		employ("Floor Supervisor", EmployeeStatus.ACTIVE, this.otherBranch);
+		employ(null, EmployeeStatus.ACTIVE, this.branch);
+
 		read(this.tenant, this.branch).andExpect(status().isOk())
-			.andExpect(jsonPath("$.levels.length()").value(4))
+			.andExpect(jsonPath("$.levels.length()").value(3))
 			.andExpect(jsonPath("$.levels[0].level").value(1))
+			.andExpect(jsonPath("$.levels[0].designations.length()").value(1))
 			.andExpect(jsonPath("$.levels[0].designations[0]").value("Waiter / Waitress"))
-			.andExpect(jsonPath("$.levels[3].level").value(4))
-			.andExpect(jsonPath("$.levels[3].designations[0]").value("Branch Manager"));
+			.andExpect(jsonPath("$.levels[1].designations[0]").value("Head Waiter"))
+			.andExpect(jsonPath("$.levels[2].level").value(4))
+			.andExpect(jsonPath("$.levels[2].designations[0]").value("Branch Manager"))
+			.andExpect(jsonPath("$.branchManagerFilled").value(true));
+	}
+
+	@Test
+	void keepsTheBranchManagerLevelWhenNobodyHoldsIt() throws Exception {
+		read(this.tenant, this.branch).andExpect(status().isOk())
+			.andExpect(jsonPath("$.levels.length()").value(1))
+			.andExpect(jsonPath("$.levels[0].designations[0]").value("Branch Manager"))
+			.andExpect(jsonPath("$.branchManagerFilled").value(false));
 	}
 
 	@Test
