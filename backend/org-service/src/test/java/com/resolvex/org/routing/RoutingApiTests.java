@@ -1,5 +1,6 @@
 package com.resolvex.org.routing;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -124,6 +125,25 @@ class RoutingApiTests {
 	@Test
 	void anUnknownBranchIsNotFound() throws Exception {
 		read(this.tenant, UUID.randomUUID()).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void refusesACallerWithoutTheInternalKey() throws Exception {
+		String url = "/internal/v1/tenants/" + this.tenant + "/branches/" + this.branch + "/routing-hierarchy";
+
+		this.mockMvc.perform(get(url)).andExpect(status().isUnauthorized());
+		this.mockMvc.perform(get(url).header("X-Internal-Key", "wrong")).andExpect(status().isUnauthorized());
+		// A signed-in user's token is not a way in either.
+		this.mockMvc.perform(get(url).header("Authorization", "Bearer token")).andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void anotherCompanyCannotReadThisBranch() throws Exception {
+		UUID stranger = UUID.randomUUID();
+
+		read(stranger, this.branch).andExpect(status().isNotFound());
+		// Asking must not have given the unknown company a hierarchy of its own.
+		assertThat(this.designations.countByTenantId(stranger)).isZero();
 	}
 
 }
