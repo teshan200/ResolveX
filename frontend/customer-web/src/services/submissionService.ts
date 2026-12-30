@@ -67,7 +67,7 @@ async function mockSubmit(qr: PublicQr, answers: Answers): Promise<FeedbackRecei
     .flatMap((question) => (answers[question.id] as string[] | undefined) ?? [])
 
   // Fixed so the tracking screens use the same demo case.
-  const trackingId = 'RX-1042'
+  const trackingId = 'RX-DEMA2345'
   registerCase({ caseId: trackingId, submittedAt: new Date().toISOString(), areas })
   return buildReceipt(qr, answers, trackingId)
 }

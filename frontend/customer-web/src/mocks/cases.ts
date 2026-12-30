@@ -14,7 +14,7 @@ export interface KnownCase {
 
 const STORAGE_KEY = 'resolvex.submittedCases'
 
-const demoCase: KnownCase = { caseId: 'RX-1042' }
+const demoCase: KnownCase = { caseId: 'RX-DEMA2345' }
 
 function readSubmitted(): KnownCase[] {
   try {
@@ -58,7 +58,7 @@ export function markResolved(caseId: string) {
 
 export function findCase(caseId: string): KnownCase | undefined {
   const wanted = caseId.trim().toUpperCase()
-  // The newest submission wins, because every mock submission reuses the same case ID.
+  // The newest submission wins, because every mock submission reuses the same tracking ID.
   return [demoCase, ...readSubmitted()].reverse().find((entry) => entry.caseId.toUpperCase() === wanted)
 }
 

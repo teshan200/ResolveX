@@ -28,7 +28,7 @@ export async function submitFeedback(
   await delay()
 
   // Fixed so the tracking screens can use the same demo case.
-  const caseId = 'RX-1042'
+  const caseId = 'RX-DEMA2345'
   // Remembered so the tracking screens show what the guest just submitted.
   registerCase({
     caseId,

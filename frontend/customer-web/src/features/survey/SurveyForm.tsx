@@ -56,7 +56,7 @@ export function SurveyForm({ detail }: { detail: CaseDetail }) {
       <div className="flex flex-col gap-3 p-4">
         <div className="flex items-center gap-2">
           <span className="font-mono text-xs/4 font-medium text-content-secondary">
-            Case {detail.caseId}
+            Tracking ID {detail.caseId}
           </span>
           {/* The survey only exists once a case is resolved, so the chip always says so. */}
           <StatusBadge status="Resolved" icon={<CheckCircleIcon />} />

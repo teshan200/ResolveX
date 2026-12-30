@@ -27,7 +27,7 @@ export function CaseSummaryCard({ detail }: { detail: CaseDetail }) {
     <section className="flex flex-col gap-3 rounded-xl border border-line-subtle bg-surface p-4">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-2xl/8 font-semibold tracking-tight text-content">
-          Case {detail.caseId}
+          Tracking ID {detail.caseId}
         </h1>
         <StatusBadge size="md" status={detail.status} icon={statusIcons[detail.status]} />
       </div>
