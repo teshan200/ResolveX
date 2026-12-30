@@ -11,6 +11,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.nio.charset.StandardCharsets;
@@ -29,6 +30,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityManager;
@@ -291,6 +293,49 @@ class TriageSubmissionTests {
 		this.triageService.retryDue();
 
 		verify(this.ai, times(1)).classify(anyString(), anyList());
+	}
+
+	/** Sends the same request twice with one key and returns what the customer is told the second time. */
+	private ResultActions sendTwice(String key) throws Exception {
+		String payload = "{\"versionId\":\"" + this.live.getId() + "\",\"answers\":" + ANSWERS + "}";
+		ResultActions last = null;
+		for (int i = 0; i < 2; i++) {
+			last = this.mockMvc.perform(multipart("/public/v1/qr/" + this.qr.getPublicCode() + "/submissions")
+				.file(new MockMultipartFile("payload", "blob", "application/json",
+						payload.getBytes(StandardCharsets.UTF_8)))
+				.header("Idempotency-Key", key));
+		}
+		return last;
+	}
+
+	@Test
+	void praiseIsAnsweredWithoutATrackingCodeEvenOnARetry() throws Exception {
+		when(this.ai.classify(anyString(), anyList()))
+			.thenReturn(new TriageResult(Sentiment.PRAISE, null, null, null, false, null, 0.9, false));
+		String key = UUID.randomUUID().toString();
+
+		sendTwice(key).andExpect(status().isCreated()).andExpect(jsonPath("$.trackingId").doesNotExist());
+
+		// The code is still kept.
+		assertTrue(this.submissions.findByQrCodeIdAndIdempotencyKey(this.qr.getId(), key)
+			.orElseThrow()
+			.getTrackingCode()
+			.startsWith("RX-"));
+	}
+
+	@Test
+	void aComplaintIsAnsweredWithItsTrackingCode() throws Exception {
+		when(this.ai.classify(anyString(), anyList())).thenReturn(new TriageResult(Sentiment.COMPLAINT,
+				"Waiter / Waitress", 1, null, false, Priority.HIGH, 0.8, false));
+
+		sendTwice(UUID.randomUUID().toString()).andExpect(jsonPath("$.trackingId").exists());
+	}
+
+	@Test
+	void anUnclassifiedFeedbackStillGetsItsTrackingCode() throws Exception {
+		when(this.ai.classify(anyString(), anyList())).thenThrow(new TriageUnavailableException("down"));
+
+		sendTwice(UUID.randomUUID().toString()).andExpect(jsonPath("$.trackingId").exists());
 	}
 
 }
