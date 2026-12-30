@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
@@ -257,6 +258,39 @@ class TriageSubmissionTests {
 		assertEquals(Duration.ofMinutes(1), TriageService.waitAfter(0));
 		assertEquals(Duration.ofMinutes(8), TriageService.waitAfter(3));
 		assertEquals(Duration.ofHours(1), TriageService.waitAfter(50));
+	}
+
+	@Test
+	void theFeedbackIsKeptWhenOrgServiceCannotAnswer() throws Exception {
+		when(this.routing.forBranch(this.tenant, this.branch)).thenThrow(new TriageUnavailableException("down"));
+
+		Submission submission = submit(ANSWERS);
+
+		assertEquals(TriageStatus.PENDING, triageOf(submission).getStatus());
+		verify(this.ai, never()).classify(any(), any());
+		assertTrue(this.assignments.findById(submission.getId()).isEmpty());
+	}
+
+	@Test
+	void anUnexpectedFailureNeverReachesTheCustomer() throws Exception {
+		when(this.ai.classify(anyString(), anyList())).thenThrow(new IllegalStateException("something else"));
+
+		Submission submission = submit(ANSWERS);
+
+		assertEquals(TriageStatus.PENDING, triageOf(submission).getStatus());
+	}
+
+	@Test
+	void aClassifiedSubmissionIsNotAskedAboutAgain() throws Exception {
+		when(this.ai.classify(anyString(), anyList()))
+			.thenReturn(new TriageResult(Sentiment.PRAISE, null, null, null, false, null, 0.9, false));
+		Submission submission = submit(ANSWERS);
+
+		this.triageService.triage(submission.getId());
+		timePasses(submission);
+		this.triageService.retryDue();
+
+		verify(this.ai, times(1)).classify(anyString(), anyList());
 	}
 
 }
