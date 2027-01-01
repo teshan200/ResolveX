@@ -7,8 +7,10 @@ import { DetailAppBar } from '@/components/detail-app-bar';
 import { ResolveForm } from '@/components/tickets/resolve-form';
 import { Brand, InterFonts, Spacing } from '@/constants/theme';
 import { useTicket } from '@/hooks/use-ticket';
-import { ticketsRepository } from '@/services/tickets';
+import { useTicketsRepository } from '@/hooks/use-tickets-repository';
+import type { TicketsRepository } from '@/services/tickets/repository';
 import { canUpdateProgress } from '@/utils/ticket-progress';
+import { failureMessage } from '@/utils/tickets';
 
 const FIGMA_STATUS_BAR_HEIGHT = 44;
 
@@ -27,23 +29,24 @@ function goToTickets() {
 
 export default function ResolveTicketScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const repository = useTicketsRepository();
   const { status, ticket } = useTicket(id);
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
 
-  async function submit(action: () => Promise<void>, failure: { title: string; message: string }) {
-    if (!ticket || submitting.current) {
+  async function submit(action: (tickets: TicketsRepository) => Promise<void>, failureTitle: string) {
+    if (!repository || submitting.current) {
       return;
     }
     submitting.current = true;
     setSaving(true);
     try {
-      await action();
+      await action(repository);
       goToTickets();
-    } catch {
+    } catch (error) {
       submitting.current = false;
       setSaving(false);
-      Alert.alert(failure.title, failure.message);
+      Alert.alert(failureTitle, failureMessage(error));
     }
   }
 
@@ -62,16 +65,16 @@ export default function ResolveTicketScreen() {
             saving={saving}
             onDiscard={goBack}
             onResolve={(resolution) =>
-              submit(() => ticketsRepository.resolveTicket(ticket.id, resolution), {
-                title: 'Resolution not submitted',
-                message: 'We couldn’t submit your resolution. Please try again.',
-              })
+              submit(
+                (tickets) => tickets.resolveTicket(ticket.id, resolution),
+                'Ticket not resolved',
+              )
             }
             onEscalate={(request) =>
-              submit(() => ticketsRepository.escalateTicket(ticket.id, request), {
-                title: 'Ticket not escalated',
-                message: 'We couldn’t escalate this ticket. Please try again.',
-              })
+              submit(
+                (tickets) => tickets.escalateTicket(ticket.id, request),
+                'Ticket not escalated',
+              )
             }
           />
         ) : (

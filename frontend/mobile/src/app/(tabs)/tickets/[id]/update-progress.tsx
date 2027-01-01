@@ -7,9 +7,10 @@ import { DetailAppBar } from '@/components/detail-app-bar';
 import { ProgressForm } from '@/components/tickets/progress-form';
 import { Brand, InterFonts, Spacing } from '@/constants/theme';
 import { useTicket } from '@/hooks/use-ticket';
-import { ticketsRepository } from '@/services/tickets';
+import { useTicketsRepository } from '@/hooks/use-tickets-repository';
 import type { TicketProgressUpdate } from '@/types/ticket';
 import { canUpdateProgress } from '@/utils/ticket-progress';
+import { failureMessage } from '@/utils/tickets';
 
 const FIGMA_STATUS_BAR_HEIGHT = 44;
 
@@ -23,24 +24,24 @@ function goBack() {
 
 export default function UpdateProgressScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const repository = useTicketsRepository();
   const { status, ticket } = useTicket(id);
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
 
   async function handleSubmit(update: TicketProgressUpdate) {
-    if (!ticket || submitting.current) {
+    if (!repository || !ticket || submitting.current) {
       return;
     }
     submitting.current = true;
     setSaving(true);
     try {
-      await ticketsRepository.updateProgress(ticket.id, update);
-      // Replaces this screen, so Back from Add evidence returns to where the update started.
-      router.replace({ pathname: '/tickets/[id]/add-evidence', params: { id: ticket.id } });
-    } catch {
+      await repository.updateProgress(ticket.id, update);
+      goBack();
+    } catch (error) {
       submitting.current = false;
       setSaving(false);
-      Alert.alert('Update not saved', 'We couldn’t save your update. Please try again.');
+      Alert.alert('Update not saved', failureMessage(error));
     }
   }
 

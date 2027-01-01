@@ -45,7 +45,7 @@ export type TicketEvidence = {
 
 /** What the "Resolve ticket" form submits when the outcome is "Resolved". */
 export type TicketResolution = {
-  /** Included in the resolution email to the guest. */
+  /** How it was resolved. Kept in the ticket's history. */
   note: string;
 };
 

@@ -1,3 +1,4 @@
+import { TicketApiError } from '@/services/tickets/api-client';
 import type { SlaState, TicketPriority, TicketStatus, TicketSummary } from '@/types/ticket';
 import type {
   FilterableStatus,
@@ -167,6 +168,11 @@ export function getActiveFilters(filters: TicketFilters): ActiveFilter[] {
 /** Returns the filters with one group put back to its default. */
 export function clearFilter(filters: TicketFilters, key: ActiveFilterKey): TicketFilters {
   return { ...filters, [key]: DEFAULT_FILTERS[key] };
+}
+
+/** What to tell the staff member when a change to a ticket failed. */
+export function failureMessage(error: unknown): string {
+  return error instanceof TicketApiError ? error.message : 'Something went wrong. Please try again.';
 }
 
 /** "6 tickets" with no filters, "3 of 6" when filtered. */

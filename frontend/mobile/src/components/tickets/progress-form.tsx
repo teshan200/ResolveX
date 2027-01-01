@@ -37,6 +37,8 @@ export function ProgressForm({ ticket, saving, onSubmit }: ProgressFormProps) {
   const status: ProgressStatus =
     ticket.status === 'inProgress' || note.trim() !== '' ? 'inProgress' : 'claimed';
 
+  const canSave = note.trim() !== '' && !saving;
+
   return (
     <KeyboardAvoidingView
       style={styles.flex}
@@ -66,7 +68,7 @@ export function ProgressForm({ ticket, saving, onSubmit }: ProgressFormProps) {
             style={[styles.input, focused && styles.inputFocused]}
           />
           <View style={styles.meta}>
-            <Text style={styles.metaText}>Visible to supervisors and duty managers instantly</Text>
+            <Text style={styles.metaText}>Saved in the ticket’s history</Text>
             <Text style={styles.metaText}>
               {note.length} / {NOTE_MAX_LENGTH}
             </Text>
@@ -91,10 +93,10 @@ export function ProgressForm({ ticket, saving, onSubmit }: ProgressFormProps) {
       <View style={styles.actionBar}>
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: saving }}
-          disabled={saving}
+          accessibilityState={{ disabled: !canSave }}
+          disabled={!canSave}
           onPress={() => onSubmit({ status, note: note.trim() })}
-          style={[styles.save, saving && styles.saving]}>
+          style={[styles.save, !canSave && styles.saveDisabled]}>
           <Image
             source={require('@/assets/images/tickets/save-check.svg')}
             style={styles.saveIcon}
@@ -189,7 +191,7 @@ const styles = StyleSheet.create({
     backgroundColor: Brand.bgBrand,
     borderRadius: Radius.md,
   },
-  saving: {
+  saveDisabled: {
     opacity: 0.6,
   },
   saveIcon: {

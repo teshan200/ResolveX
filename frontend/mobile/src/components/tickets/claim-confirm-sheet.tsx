@@ -32,7 +32,6 @@ export function ClaimSheetFrame({ onClose, children }: ClaimSheetFrameProps) {
 
 type ClaimConfirmSheetProps = {
   ticketNumber: string;
-  ackSlaText: string;
   saving: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -40,7 +39,6 @@ type ClaimConfirmSheetProps = {
 
 export function ClaimConfirmSheet({
   ticketNumber,
-  ackSlaText,
   saving,
   onConfirm,
   onCancel,
@@ -49,7 +47,8 @@ export function ClaimConfirmSheet({
     <ClaimSheetFrame onClose={onCancel}>
       <Text style={styles.title}>Claim ticket {ticketNumber}?</Text>
       <Text style={styles.body}>
-        You’ll own this ticket and the {ackSlaText} stops. Your supervisor will be notified.
+        You’ll own this ticket and the claim deadline stops. The time to resolve it counts from when
+        you got the ticket.
       </Text>
       <View style={styles.actions}>
         <Pressable

@@ -15,7 +15,7 @@ import {
 import { TicketContextCard } from '@/components/tickets/ticket-context-card';
 import { Brand, InterFonts, Radius, Ring, Spacing } from '@/constants/theme';
 import { pickEvidenceFile, type EvidenceSource } from '@/services/evidence-picker';
-import { ticketsRepository } from '@/services/tickets';
+import { evidenceRepository } from '@/services/evidence-repository';
 import type { EvidenceFile, TicketEvidence, TicketSummary } from '@/types/ticket';
 import {
   attachLabel,
@@ -94,7 +94,7 @@ export function EvidenceForm({ ticket, saving, onSubmit }: EvidenceFormProps) {
     }
     setEntries((current) => [...current, { file, progress: 0, uploaded: false }]);
     try {
-      await ticketsRepository.uploadEvidenceFile(ticket.id, file, (fraction) =>
+      await evidenceRepository.uploadEvidenceFile(ticket.id, file, (fraction) =>
         updateEntry(file.id, { progress: fraction }),
       );
       updateEntry(file.id, { progress: 1, uploaded: true });

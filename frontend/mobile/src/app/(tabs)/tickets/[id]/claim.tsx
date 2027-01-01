@@ -5,9 +5,9 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ClaimConfirmSheet, ClaimSheetFrame } from '@/components/tickets/claim-confirm-sheet';
 import { Brand, InterFonts, Spacing } from '@/constants/theme';
 import { useTicketDetail } from '@/hooks/use-ticket-detail';
-import { getSlaPolicy } from '@/services/sla-policy';
-import { ticketsRepository } from '@/services/tickets';
-import { canClaimTicket, formatAckSla } from '@/utils/ticket-claim';
+import { useTicketsRepository } from '@/hooks/use-tickets-repository';
+import { canClaimTicket } from '@/utils/ticket-claim';
+import { failureMessage } from '@/utils/tickets';
 
 function goBack() {
   if (router.canGoBack()) {
@@ -19,24 +19,25 @@ function goBack() {
 
 export default function ClaimTicketScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const repository = useTicketsRepository();
   const { status, ticket } = useTicketDetail(id);
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
 
   async function handleConfirm() {
-    if (!ticket || inFlight.current) {
+    if (!repository || !ticket || inFlight.current) {
       return;
     }
     inFlight.current = true;
     setSaving(true);
     try {
-      await ticketsRepository.claimTicket(ticket.id);
-      // Closes the sheet onto the claimed ticket, which now shows the "Resolve within" timer.
+      await repository.claimTicket(ticket.id);
+      // Closes the sheet onto the claimed ticket, which now can be updated and resolved.
       router.dismissTo({ pathname: '/tickets/[id]', params: { id: ticket.id } });
-    } catch {
+    } catch (error) {
       inFlight.current = false;
       setSaving(false);
-      Alert.alert('Ticket not claimed', 'We couldn’t claim this ticket. Please try again.');
+      Alert.alert('Ticket not claimed', failureMessage(error));
     }
   }
 
@@ -44,7 +45,6 @@ export default function ClaimTicketScreen() {
     return (
       <ClaimConfirmSheet
         ticketNumber={ticket.ticketNumber}
-        ackSlaText={formatAckSla(getSlaPolicy()[ticket.priority], ticket.slaDetail)}
         saving={saving}
         onConfirm={handleConfirm}
         onCancel={goBack}

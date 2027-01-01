@@ -1,4 +1,4 @@
-/** Reads the signed-in staff member's tickets from ticket-service. */
+/** The signed-in staff member's tickets, kept by ticket-service. */
 
 import type {
   TicketDetail,
@@ -11,7 +11,7 @@ import { formatClock, getSlaState } from '@/utils/sla-policy';
 
 import { createTicketsApi } from './api-client';
 import type { ApiTicketPriority, ApiTicketStatus, ApiTicketSummary } from './api-client';
-import type { TicketsReader } from './repository';
+import type { TicketsRepository } from './repository';
 
 const PRIORITY: Record<ApiTicketPriority, TicketPriority> = {
   CRITICAL: 'critical',
@@ -63,7 +63,7 @@ function toSummary(ticket: ApiTicketSummary): TicketSummary {
   };
 }
 
-export function createApiTicketsRepository(accessToken: string): TicketsReader {
+export function createApiTicketsRepository(accessToken: string): TicketsRepository {
   const api = createTicketsApi(accessToken);
 
   async function getTicketDetail(id: string): Promise<TicketDetail | null> {
@@ -89,5 +89,20 @@ export function createApiTicketsRepository(accessToken: string): TicketsReader {
     },
     getTicket: getTicketDetail,
     getTicketDetail,
+    async claimTicket(id) {
+      await api.claim(id);
+    },
+    async updateProgress(id, { status, note }) {
+      await api.updateProgress(id, {
+        status: status === 'inProgress' ? 'IN_PROGRESS' : 'CLAIMED',
+        note,
+      });
+    },
+    async resolveTicket(id, resolution) {
+      await api.resolve(id, resolution);
+    },
+    async escalateTicket(id, request) {
+      await api.escalate(id, request);
+    },
   };
 }

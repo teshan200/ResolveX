@@ -7,7 +7,7 @@ import { DetailAppBar } from '@/components/detail-app-bar';
 import { EvidenceForm } from '@/components/tickets/evidence-form';
 import { Brand, InterFonts, Spacing } from '@/constants/theme';
 import { useTicket } from '@/hooks/use-ticket';
-import { ticketsRepository } from '@/services/tickets';
+import { evidenceRepository } from '@/services/evidence-repository';
 import type { TicketEvidence } from '@/types/ticket';
 import { canUpdateProgress } from '@/utils/ticket-progress';
 
@@ -34,7 +34,7 @@ export default function AddEvidenceScreen() {
     submitting.current = true;
     setSaving(true);
     try {
-      await ticketsRepository.attachEvidence(ticket.id, evidence);
+      await evidenceRepository.attachEvidence(ticket.id, evidence);
       // Replaces this screen, so Back from Resolve ticket returns to where the update started.
       router.replace({ pathname: '/tickets/[id]/resolve', params: { id: ticket.id } });
     } catch {

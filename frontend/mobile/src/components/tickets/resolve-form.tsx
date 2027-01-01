@@ -17,8 +17,6 @@ import { Brand, Feedback, InterFonts, Radius, Ring, Spacing } from '@/constants/
 import type { TicketEscalationRequest, TicketResolution, TicketSummary } from '@/types/ticket';
 import {
   ESCALATION_REASONS,
-  ESCALATION_TARGET,
-  RESOLUTION_REVIEWER,
   RESOLVE_NOTE_MAX_LENGTH,
   canSubmitResolve,
   type ResolveOutcome,
@@ -154,9 +152,7 @@ export function ResolveForm({ ticket, saving, onResolve, onEscalate, onDiscard }
           />
           <View style={styles.meta}>
             <Text style={styles.metaText}>
-              {resolving
-                ? 'Included in the resolution email to the guest'
-                : `Goes to the ${ESCALATION_TARGET.role}`}
+              {resolving ? 'Saved in the ticket’s history' : 'Goes to the person who takes over'}
             </Text>
             <Text style={styles.metaText}>
               {note.length} / {RESOLVE_NOTE_MAX_LENGTH}
@@ -173,11 +169,10 @@ export function ResolveForm({ ticket, saving, onResolve, onEscalate, onDiscard }
             />
             <View style={styles.bannerText}>
               <Text style={[styles.infoTitle, { color: Feedback.info.fg }]}>
-                Manager review, then the guest is emailed
+                This will resolve the ticket
               </Text>
               <Text style={styles.infoBody}>
-                {RESOLUTION_REVIEWER} approves the resolution. The ticket then closes and the guest
-                gets one email that it’s resolved, with a short survey.
+                It leaves your open tickets, and you can’t change it afterwards.
               </Text>
             </View>
           </View>
@@ -193,8 +188,8 @@ export function ResolveForm({ ticket, saving, onResolve, onEscalate, onDiscard }
                 This will escalate the ticket
               </Text>
               <Text style={styles.warningBody}>
-                {ESCALATION_TARGET.name} ({ESCALATION_TARGET.role}) takes over. The guest is emailed
-                only when the complaint is finally resolved.
+                Someone at the next level takes over. You can still see the ticket, but you can’t
+                change it any more.
               </Text>
             </View>
           </View>
