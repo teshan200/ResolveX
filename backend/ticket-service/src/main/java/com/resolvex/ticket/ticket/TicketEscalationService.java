@@ -34,18 +34,21 @@ public class TicketEscalationService {
 
 	private final EmployeeChooser chooser;
 
+	private final SlaDeadlineService deadlines;
+
 	private final TransactionTemplate transaction;
 
 	private final Clock clock;
 
 	TicketEscalationService(TicketRepository tickets, TicketAssignmentRepository assignments,
 			TicketEventRepository events, CandidateFinder finder, EmployeeChooser chooser,
-			PlatformTransactionManager transactionManager, Clock clock) {
+			SlaDeadlineService deadlines, PlatformTransactionManager transactionManager, Clock clock) {
 		this.tickets = tickets;
 		this.assignments = assignments;
 		this.events = events;
 		this.finder = finder;
 		this.chooser = chooser;
+		this.deadlines = deadlines;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
@@ -125,7 +128,11 @@ public class TicketEscalationService {
 			return new Result(above.atTheTop() ? Outcome.AT_THE_TOP : Outcome.NOBODY_AVAILABLE,
 					current.getId());
 		}
-		return this.transaction.execute((status) -> move(ticket, applies, event, above.candidates()));
+		Result result = this.transaction.execute((status) -> move(ticket, applies, event, above.candidates()));
+		if (result.outcome() == Outcome.ESCALATED) {
+			this.deadlines.start(trackingCode, tenantId);
+		}
+		return result;
 	}
 
 	private Result move(Ticket seen, Predicate<TicketAssignment> applies,
@@ -143,6 +150,7 @@ public class TicketEscalationService {
 		current.end(EndReason.ESCALATED, now);
 		// Written at once: the database refuses a second open assignment.
 		this.assignments.saveAndFlush(current);
+		this.deadlines.ended(current);
 		TicketAssignment given = this.assignments.save(new TicketAssignment(UUID.randomUUID(), ticket, designation,
 				candidates.level(), next.id(), next.name(), now));
 		ticket.moveTo(TicketStatus.ASSIGNED);

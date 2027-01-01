@@ -40,12 +40,19 @@ resolvex:
   ai-service:
     # Asked which role of the next level fits a complaint best. Without it, any available role there is used.
     base-url: ${AI_SERVICE_URL:http://localhost:8086}
+  sla-service:
+    # Asked for the company's targets when a ticket gets an employee.
+    base-url: ${SLA_SERVICE_URL:http://localhost:8085}
+  sla-workflow:
+    # Told when a ticket is assigned, claimed or done, so it can run the timers.
+    base-url: ${SLA_WORKFLOW_URL:http://localhost:8088}
+    send-every: 5s
   assignment:
-    # How often to look again for an employee for tickets that have none.
+    # How often to look again for an employee, or for deadlines, for tickets that have none.
     retry-every: 30s
   internal:
-    # Shared with the services that call /internal, and shown to org-service and ai-service. While it is empty, every such call is
-    # refused.
+    # Shared with the services that call /internal and with the ones asked above. While it is empty, every such call
+    # is refused.
     api-key: ${INTERNAL_API_KEY:}
   cors:
     allowed-origins: http://localhost:5173,http://localhost:5174

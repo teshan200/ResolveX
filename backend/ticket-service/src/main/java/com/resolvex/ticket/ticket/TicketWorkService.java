@@ -34,6 +34,8 @@ class TicketWorkService {
 
 	private final TicketEscalationService escalation;
 
+	private final SlaDeadlineService deadlines;
+
 	private final OrgServiceClient org;
 
 	private final TransactionTemplate transaction;
@@ -41,13 +43,14 @@ class TicketWorkService {
 	private final Clock clock;
 
 	TicketWorkService(TicketRepository tickets, TicketAssignmentRepository assignments, TicketEventRepository events,
-			MyTicketsService myTickets, TicketEscalationService escalation, OrgServiceClient org,
-			PlatformTransactionManager transactionManager, Clock clock) {
+			MyTicketsService myTickets, TicketEscalationService escalation, SlaDeadlineService deadlines,
+			OrgServiceClient org, PlatformTransactionManager transactionManager, Clock clock) {
 		this.tickets = tickets;
 		this.assignments = assignments;
 		this.events = events;
 		this.myTickets = myTickets;
 		this.escalation = escalation;
+		this.deadlines = deadlines;
 		this.org = org;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
@@ -63,6 +66,7 @@ class TicketWorkService {
 			Instant now = this.clock.instant();
 			ticket.moveTo(TicketStatus.CLAIMED);
 			mine.claim(now);
+			this.deadlines.claimed(mine);
 			record(ticket, me, EventKind.CLAIMED, null, now);
 		});
 	}
@@ -95,6 +99,7 @@ class TicketWorkService {
 			Instant now = this.clock.instant();
 			ticket.resolve(now);
 			mine.end(EndReason.RESOLVED, now);
+			this.deadlines.ended(mine);
 			record(ticket, me, EventKind.RESOLVED, resolution.note().strip(), now);
 		});
 	}

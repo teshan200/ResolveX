@@ -27,6 +27,7 @@ import com.resolvex.ticket.ai.AiServiceClient;
 import com.resolvex.ticket.org.BranchHierarchy;
 import com.resolvex.ticket.org.OrgServiceClient;
 import com.resolvex.ticket.org.Person;
+import com.resolvex.ticket.sla.SlaServiceClient;
 
 /** Who gets a new ticket, against the real database. Only org-service is replaced. */
 @SpringBootTest(properties = "resolvex.assignment.retry-every=1h")
@@ -61,6 +62,9 @@ class TicketAssignmentTests {
 
 	@MockitoBean
 	private OrgServiceClient org;
+
+	@MockitoBean
+	private SlaServiceClient sla;
 
 	@MockitoBean
 	private AiServiceClient ai;

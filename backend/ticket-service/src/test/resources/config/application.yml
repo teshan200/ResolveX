@@ -1,0 +1,15 @@
+# Tests never talk to services that happen to run on this computer, and no background job runs in the middle of one.
+resolvex:
+  tenant-service:
+    base-url: http://localhost:1
+  org-service:
+    base-url: http://localhost:1
+  ai-service:
+    base-url: http://localhost:1
+  sla-service:
+    base-url: http://localhost:1
+  sla-workflow:
+    base-url: http://localhost:1
+    send-every: 1h
+  assignment:
+    retry-every: 1h

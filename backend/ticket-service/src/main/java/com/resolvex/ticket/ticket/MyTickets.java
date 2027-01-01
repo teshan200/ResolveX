@@ -25,9 +25,13 @@ final class MyTickets {
 	 * @param title the start of what the customer wrote; null when they sent only a photo
 	 * @param assignedAt when this employee got it
 	 * @param claimedAt when this employee claimed it, or null
+	 * @param claimDueAt when they must have claimed it; null, like the next two, until the company's policy is known
+	 * @param resolveDueAt when they must have resolved it
+	 * @param warnAtPercent how much of the time may pass before the app warns
 	 */
 	record Summary(String trackingCode, String title, Priority priority, Status status, String branchName,
-			String servicePoint, Instant submittedAt, Instant assignedAt, Instant claimedAt) {
+			String servicePoint, Instant submittedAt, Instant assignedAt, Instant claimedAt, Instant claimDueAt,
+			Instant resolveDueAt, Integer warnAtPercent) {
 	}
 
 	/**

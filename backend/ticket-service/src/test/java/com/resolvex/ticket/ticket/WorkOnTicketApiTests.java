@@ -37,6 +37,7 @@ import com.resolvex.ticket.identity.TenantServiceClient;
 import com.resolvex.ticket.org.BranchHierarchy;
 import com.resolvex.ticket.org.OrgServiceClient;
 import com.resolvex.ticket.org.Person;
+import com.resolvex.ticket.sla.SlaServiceClient;
 
 /** Claiming, updating and resolving, against the real database. Each test removes its own company's rows. */
 @SpringBootTest(properties = "resolvex.assignment.retry-every=1h")
@@ -71,6 +72,9 @@ class WorkOnTicketApiTests {
 
 	@MockitoBean
 	private OrgServiceClient org;
+
+	@MockitoBean
+	private SlaServiceClient sla;
 
 	@BeforeEach
 	void nimalHasATicket() {

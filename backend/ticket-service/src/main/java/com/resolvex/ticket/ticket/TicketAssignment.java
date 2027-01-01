@@ -52,6 +52,15 @@ public class TicketAssignment {
 	@Column(name = "next_try_at")
 	private Instant nextTryAt;
 
+	@Column(name = "claim_due_at")
+	private Instant claimDueAt;
+
+	@Column(name = "resolve_due_at")
+	private Instant resolveDueAt;
+
+	@Column(name = "warn_at_percent")
+	private Integer warnAtPercent;
+
 	protected TicketAssignment() {
 	}
 
@@ -81,6 +90,12 @@ public class TicketAssignment {
 		this.level = level;
 		this.assignedAt = now;
 		this.nextTryAt = null;
+	}
+
+	public void dueBy(Instant claim, Instant resolve, int warnAtPercent) {
+		this.claimDueAt = claim;
+		this.resolveDueAt = resolve;
+		this.warnAtPercent = warnAtPercent;
 	}
 
 	public void claim(Instant now) {
@@ -139,6 +154,19 @@ public class TicketAssignment {
 
 	public Instant getNextTryAt() {
 		return this.nextTryAt;
+	}
+
+	/** Null until the company's SLA policy is known. */
+	public Instant getClaimDueAt() {
+		return this.claimDueAt;
+	}
+
+	public Instant getResolveDueAt() {
+		return this.resolveDueAt;
+	}
+
+	public Integer getWarnAtPercent() {
+		return this.warnAtPercent;
 	}
 
 }

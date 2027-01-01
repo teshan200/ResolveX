@@ -34,6 +34,7 @@ import com.resolvex.ticket.common.ApiException;
 import com.resolvex.ticket.org.BranchHierarchy;
 import com.resolvex.ticket.org.OrgServiceClient;
 import com.resolvex.ticket.org.Person;
+import com.resolvex.ticket.sla.SlaServiceClient;
 
 /** What happens when a deadline passes, against the real database. Each test removes its own company's rows. */
 @SpringBootTest(properties = { "resolvex.internal.api-key=test-internal-key", "resolvex.assignment.retry-every=1h" })
@@ -74,6 +75,9 @@ class EscalateTicketApiTests {
 
 	@MockitoBean
 	private OrgServiceClient org;
+
+	@MockitoBean
+	private SlaServiceClient sla;
 
 	@MockitoBean
 	private AiServiceClient ai;

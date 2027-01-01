@@ -38,18 +38,21 @@ public class TicketAssignmentService {
 
 	private final EmployeeChooser chooser;
 
+	private final SlaDeadlineService deadlines;
+
 	private final TransactionTemplate transaction;
 
 	private final Clock clock;
 
 	TicketAssignmentService(TicketRepository tickets, TicketAssignmentRepository assignments,
 			TicketEventRepository events, CandidateFinder finder, EmployeeChooser chooser,
-			PlatformTransactionManager transactionManager, Clock clock) {
+			SlaDeadlineService deadlines, PlatformTransactionManager transactionManager, Clock clock) {
 		this.tickets = tickets;
 		this.assignments = assignments;
 		this.events = events;
 		this.finder = finder;
 		this.chooser = chooser;
+		this.deadlines = deadlines;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
@@ -70,6 +73,7 @@ public class TicketAssignmentService {
 			}
 			this.transaction
 				.executeWithoutResult((status) -> give(trackingCode, tenantId, ticket.getBranchId(), candidates));
+			this.deadlines.start(trackingCode, tenantId);
 		}
 		catch (RuntimeException ex) {
 			log.warn("Could not assign ticket {}: {}", trackingCode, ex.getMessage());

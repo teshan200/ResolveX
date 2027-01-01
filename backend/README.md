@@ -357,6 +357,8 @@ Only active `STAFF` users may call it. The company comes from tenant-service (`G
 | `POST .../{trackingCode}/escalate` | `{ "reason", "note" }`, both required, the note up to 500 characters. For a ticket they cannot resolve: it goes to the next level, by the same rules as after a passed deadline. |
 | `POST .../{trackingCode}/resolve` | `{ "note" }`, required, up to 500 characters. |
 
+Every ticket has `claimDueAt`, `resolveDueAt` and `warnAtPercent` for the countdown. They are null for a moment when sla-service was down while the ticket was given.
+
 The `POST` calls answer the ticket as it stands afterwards. 409 means the change is not possible: the ticket is not claimed yet, already resolved or escalated, or nobody at a higher level can take it over. Claiming, resolving or escalating twice counts once.
 
 ### Internal API (ticket-service)
@@ -392,12 +394,24 @@ The `POST` calls answer the ticket as it stands afterwards. 409 means the change
 
 A complaint about the Branch Manager has the designation `Tenant Admin` and is never given to an employee.
 
+### Deadlines and the SLA workflow
+
+When an employee gets a ticket, its two deadlines are set from the company's policy for that priority (sla-service). Both count from that moment, and the next person gets new ones after an escalation. A later change of the policy does not move them. If sla-service is down the ticket is still given, and its deadlines are set as soon as it answers.
+
+The SLA workflow runs the timers. It is told with `POST <SLA_WORKFLOW_URL>/internal/v1/tenants/{tenantId}/tickets/{trackingCode}/sla-events` and the same key:
+
+```json
+{ "kind": "ASSIGNED", "assignmentId": "...", "claimDueAt": "2027-01-01T10:15:00Z", "resolveDueAt": "2027-01-01T10:45:00Z" }
+```
+
+`kind` is `ASSIGNED` (start the timers), `CLAIMED` or `ENDED` (resolved or escalated). The events are saved in `sla_events` together with the change and removed once the workflow has answered 2xx. The events of one ticket arrive in order; one can arrive twice.
+
 ```bash
 cd backend/ticket-service
 mvn spring-boot:run
 ```
 
-It needs tenant-service (8081), org-service (8082) and ai-service (8086), and the same `INTERNAL_API_KEY` as the last two. The schema user comes from `db/init/05-ticket.sql` (apply it by hand on an existing data volume, as for org-service); the tables are created by Flyway. Settings and `.env` work as for tenant-service (`ticket-service/.env.example`).
+It needs tenant-service (8081), org-service (8082), sla-service (8085) and ai-service (8086), and the same `INTERNAL_API_KEY` as the last three. The schema user comes from `db/init/05-ticket.sql` (apply it by hand on an existing data volume, as for org-service); the tables are created by Flyway. Settings and `.env` work as for tenant-service (`ticket-service/.env.example`).
 
 ## sla-service (SLA policies)
 

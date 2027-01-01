@@ -11,7 +11,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Every query here is limited to one tenant, except the one that finds waiting tickets for the background job. */
+/** Every query here is limited to one tenant, except the two that find work for the background job. */
 public interface TicketAssignmentRepository extends JpaRepository<TicketAssignment, UUID> {
 
 	/** Who has the ticket now. Empty once it is resolved. */
@@ -30,6 +30,9 @@ public interface TicketAssignmentRepository extends JpaRepository<TicketAssignme
 
 	/** Tickets of any company that are due another look for an employee. */
 	List<TicketAssignment> findTop50ByNextTryAtLessThanEqualOrderByNextTryAt(Instant now);
+
+	/** Tickets of any company that have an employee but no deadlines yet. */
+	List<TicketAssignment> findTop50ByEmployeeIdIsNotNullAndEndedAtIsNullAndClaimDueAtIsNullOrderByAssignedAt();
 
 	/** People who never had a ticket are not in the answer. */
 	@Query("""

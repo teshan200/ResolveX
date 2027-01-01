@@ -100,7 +100,8 @@ class MyTicketsService {
 	private static MyTickets.Summary summary(Ticket ticket, TicketAssignment mine) {
 		return new MyTickets.Summary(ticket.getTrackingCode(), title(ticket.getDescription()), ticket.getPriority(),
 				status(ticket, mine), ticket.getBranchName(), ticket.getServicePoint(), ticket.getSubmittedAt(),
-				mine.getAssignedAt(), mine.getClaimedAt());
+				mine.getAssignedAt(), mine.getClaimedAt(), mine.getClaimDueAt(), mine.getResolveDueAt(),
+				mine.getWarnAtPercent());
 	}
 
 	private static MyTickets.Status status(Ticket ticket, TicketAssignment mine) {
