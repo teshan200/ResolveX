@@ -10,6 +10,10 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/resolvex?currentSchema=ticket}
     username: ${DB_USER:ticket_svc}
     password: ${DB_PASSWORD:ticket_dev}
+    hikari:
+      data-source-properties:
+        # When the database refuses a row, its error repeats the whole row. Customers' words must not reach the log.
+        logServerErrorDetail: false
   jpa:
     open-in-view: false
     hibernate:

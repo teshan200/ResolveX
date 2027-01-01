@@ -94,7 +94,10 @@ class TicketStorageTests {
 	@Test
 	void somethingThatIsNotATrackingCodeIsRefused() {
 		assertThatThrownBy(() -> this.tickets.saveAndFlush(ticket("#1042")))
-			.isInstanceOf(DataIntegrityViolationException.class);
+			.isInstanceOf(DataIntegrityViolationException.class)
+			// The error is logged, so it must not repeat what the customer wrote.
+			.hasMessageContaining("ck_tickets_tracking_code")
+			.hasMessageNotContaining("soup");
 	}
 
 	@Test
