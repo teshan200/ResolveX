@@ -24,6 +24,7 @@ backend/
   tenant-service/           registration, tenants, tenant users (port 8081)
   org-service/              branches, employees, hierarchy for the tenant dashboard (port 8082)
   feedback-service/         feedback forms and their versions (port 8083)
+  ticket-service/           complaint tickets, who has them and their history (port 8084)
   sla-service/              SLA policies per company (port 8085)
   ai-service/               reads feedback and suggests who gets a complaint (port 8086)
   gateway/                  planned (port 8080)
