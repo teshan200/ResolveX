@@ -190,7 +190,7 @@ The database schema comes from `db/init/02-org.sql`. On a data volume that alrea
 | `GET /api/v1/my-branch/designations` | The designations that can be given, grouped by level. |
 | `POST /api/v1/my-branch/employees` | Body `name`, `email`, `designation`, `status`. Adds a staff member to the manager's own branch and invites them. A Branch Manager cannot be added; a `branchId` or `branchManager` sent is ignored; an email already used in the company gives 409. |
 
-### Internal API for triage (org-service)
+### Internal API for triage and assignment (org-service)
 
 `GET /internal/v1/tenants/{tenantId}/branches/{branchId}/routing-hierarchy` tells our own services who a complaint of one branch can go to. It takes no user token. It needs the header `X-Internal-Key`, equal to `INTERNAL_API_KEY` in `backend/org-service/.env`; while that is not set, every `/internal` call is refused. The key opens nothing outside `/internal`.
 
@@ -209,6 +209,16 @@ The database schema comes from `db/init/02-org.sql`. On a data volume that alrea
 - The Branch Manager level is always listed; `branchManagerFilled` says whether someone holds it.
 - The Tenant Admin is never listed, and no names or contact details are returned.
 - A branch that does not belong to that company is `404`.
+
+`GET /internal/v1/tenants/{tenantId}/branches/{branchId}/available-employees?designation=Head Waiter` lists who can be given a complaint now, with the same key:
+
+```json
+{ "employees": [{ "id": "8b0e...", "name": "Nimal Perera" }] }
+```
+
+- Only active employees of that branch who hold the designation. `Branch Manager` gives the branch's manager.
+- Someone on a break the Branch Manager has approved is left out. A break still waiting for approval does not count.
+- The list is empty when nobody is available or the company has no such designation. No contact details are returned.
 
 ## feedback-service (feedback forms)
 

@@ -20,6 +20,7 @@ import com.resolvex.org.hierarchy.Designation;
 import com.resolvex.org.hierarchy.HierarchyDto;
 import com.resolvex.org.hierarchy.HierarchyDto.LevelDto;
 import com.resolvex.org.hierarchy.HierarchyService;
+import com.resolvex.org.mybreak.BreakRequestRepository;
 
 /**
  * Builds the routing hierarchy of one branch from the company's own hierarchy. A designation is offered only when an
@@ -28,25 +29,26 @@ import com.resolvex.org.hierarchy.HierarchyService;
 @Service
 public class RoutingService {
 
+	private static final String BRANCH_MANAGER = "Branch Manager";
+
 	private final BranchRepository branches;
 
 	private final HierarchyService hierarchy;
 
 	private final EmployeeRepository employees;
 
-	public RoutingService(BranchRepository branches, HierarchyService hierarchy, EmployeeRepository employees) {
+	private final BreakRequestRepository breaks;
+
+	public RoutingService(BranchRepository branches, HierarchyService hierarchy, EmployeeRepository employees,
+			BreakRequestRepository breaks) {
 		this.employees = employees;
 		this.branches = branches;
 		this.hierarchy = hierarchy;
+		this.breaks = breaks;
 	}
 
 	public RoutingHierarchy forBranch(UUID tenantId, UUID branchId) {
-		// Checked first: reading a hierarchy creates the default one, which an unknown company must not get.
-		this.branches.findByIdAndTenantId(branchId, tenantId)
-			.orElseThrow(() -> ApiException.notFound("Branch not found"));
-
-		List<Employee> staff = this.employees.findByTenantIdAndBranchIdAndStatusAndRemovedAtIsNull(tenantId, branchId,
-				EmployeeStatus.ACTIVE);
+		List<Employee> staff = activeStaff(tenantId, branchId);
 		HierarchyDto company = this.hierarchy.get(tenantId);
 		Map<UUID, Designation> designations = this.hierarchy.directory(tenantId).byId();
 		Set<String> held = staff.stream()
@@ -74,6 +76,44 @@ public class RoutingService {
 			.filter((level) -> level.reserved() && !level.designations().isEmpty())
 			.forEach((level) -> levels.add(new RoutingHierarchy.Level(level.level(), level.designations())));
 		return new RoutingHierarchy(levels, staff.stream().anyMatch(Employee::isBranchManager));
+	}
+
+	/**
+	 * The active people of a branch who hold a designation (or are its Branch Manager) and are not on a break. Empty
+	 * when there is nobody, or when the company no longer has that designation.
+	 */
+	public AvailableEmployees available(UUID tenantId, UUID branchId, String designation) {
+		List<Employee> staff = activeStaff(tenantId, branchId);
+		Map<UUID, Designation> designations = this.hierarchy.directory(tenantId).byId();
+		List<Employee> holders = staff.stream()
+			.filter((person) -> designation.equalsIgnoreCase(roleOf(person, designations)))
+			.toList();
+		if (holders.isEmpty()) {
+			return new AvailableEmployees(List.of());
+		}
+		Set<UUID> onBreak = this.breaks.findOnBreak(tenantId, holders.stream().map(Employee::getId).toList());
+		return new AvailableEmployees(holders.stream()
+			.filter((person) -> !onBreak.contains(person.getId()))
+			.sorted(Comparator.comparing(Employee::getFullName).thenComparing(Employee::getId))
+			.map((person) -> new AvailableEmployees.Person(person.getId(), person.getFullName()))
+			.toList());
+	}
+
+	/** Null when the person's designation is not known. */
+	private static String roleOf(Employee person, Map<UUID, Designation> designations) {
+		if (person.isBranchManager()) {
+			return BRANCH_MANAGER;
+		}
+		Designation held = (person.getDesignationId() != null) ? designations.get(person.getDesignationId()) : null;
+		return (held != null) ? held.getName() : null;
+	}
+
+	private List<Employee> activeStaff(UUID tenantId, UUID branchId) {
+		// Checked first: reading a hierarchy creates the default one, which an unknown company must not get.
+		this.branches.findByIdAndTenantId(branchId, tenantId)
+			.orElseThrow(() -> ApiException.notFound("Branch not found"));
+		return this.employees.findByTenantIdAndBranchIdAndStatusAndRemovedAtIsNull(tenantId, branchId,
+				EmployeeStatus.ACTIVE);
 	}
 
 }
