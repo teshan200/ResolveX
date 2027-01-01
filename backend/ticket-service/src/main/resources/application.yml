@@ -34,8 +34,15 @@ resolvex:
     # ticket-service never reads the tenant database. It asks tenant-service who the caller is.
     base-url: ${TENANT_SERVICE_URL:http://localhost:8081}
     cache-ttl: 60s
+  org-service:
+    # Asked who works in a branch and is available. ticket-service never reads the org database.
+    base-url: ${ORG_SERVICE_URL:http://localhost:8082}
+  assignment:
+    # How often to look again for an employee for tickets that have none.
+    retry-every: 30s
   internal:
-    # Shared with the services that call /internal. While it is empty, every such call is refused.
+    # Shared with the services that call /internal, and shown to org-service. While it is empty, every such call is
+    # refused.
     api-key: ${INTERNAL_API_KEY:}
   cors:
     allowed-origins: http://localhost:5173,http://localhost:5174

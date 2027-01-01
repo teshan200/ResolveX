@@ -25,11 +25,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.resolvex.ticket.org.OrgServiceClient;
+
 /** Creating tickets with the internal key, against the real database. Each test removes its own company's rows. */
-@SpringBootTest(properties = "resolvex.internal.api-key=test-internal-key")
+@SpringBootTest(properties = { "resolvex.internal.api-key=test-internal-key", "resolvex.assignment.retry-every=1h" })
 @AutoConfigureMockMvc
 class CreateTicketApiTests {
 
@@ -45,6 +48,10 @@ class CreateTicketApiTests {
 
 	@Autowired
 	private MockMvc mockMvc;
+
+	/** Finds nobody here. Choosing the employee has its own tests. */
+	@MockitoBean
+	private OrgServiceClient org;
 
 	@Autowired
 	private TicketRepository tickets;

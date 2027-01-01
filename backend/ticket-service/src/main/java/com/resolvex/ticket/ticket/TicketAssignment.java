@@ -24,10 +24,10 @@ public class TicketAssignment {
 	@Column(name = "tenant_id", nullable = false, updatable = false)
 	private UUID tenantId;
 
-	@Column(nullable = false, updatable = false)
+	@Column(nullable = false)
 	private String designation;
 
-	@Column(nullable = false, updatable = false)
+	@Column(nullable = false)
 	private int level;
 
 	@Column(name = "employee_id")
@@ -49,6 +49,9 @@ public class TicketAssignment {
 	@Column(name = "end_reason")
 	private EndReason endReason;
 
+	@Column(name = "next_try_at")
+	private Instant nextTryAt;
+
 	protected TicketAssignment() {
 	}
 
@@ -63,6 +66,21 @@ public class TicketAssignment {
 		this.employeeId = employeeId;
 		this.employeeName = employeeName;
 		this.assignedAt = now;
+	}
+
+	/** Nobody has it yet; look for someone at the given time. */
+	public void tryAt(Instant next) {
+		this.nextTryAt = next;
+	}
+
+	/** Someone was found, perhaps at a higher level than asked for. Their time to claim it starts now. */
+	public void giveTo(UUID employeeId, String employeeName, String designation, int level, Instant now) {
+		this.employeeId = employeeId;
+		this.employeeName = employeeName;
+		this.designation = designation;
+		this.level = level;
+		this.assignedAt = now;
+		this.nextTryAt = null;
 	}
 
 	public UUID getId() {
@@ -107,6 +125,10 @@ public class TicketAssignment {
 
 	public EndReason getEndReason() {
 		return this.endReason;
+	}
+
+	public Instant getNextTryAt() {
+		return this.nextTryAt;
 	}
 
 }

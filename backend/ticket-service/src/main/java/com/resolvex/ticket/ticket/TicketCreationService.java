@@ -11,7 +11,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.resolvex.ticket.common.ApiException;
 
-/** Opens the ticket of a complaint, with the designation triage chose. */
+/** Opens the ticket of a complaint with the designation triage chose, then looks for the employee. */
 @Service
 public class TicketCreationService {
 
@@ -21,15 +21,19 @@ public class TicketCreationService {
 
 	private final TicketEventRepository events;
 
+	private final TicketAssignmentService assignment;
+
 	private final TransactionTemplate transaction;
 
 	private final Clock clock;
 
 	public TicketCreationService(TicketRepository tickets, TicketAssignmentRepository assignments,
-			TicketEventRepository events, PlatformTransactionManager transactionManager, Clock clock) {
+			TicketEventRepository events, TicketAssignmentService assignment,
+			PlatformTransactionManager transactionManager, Clock clock) {
 		this.tickets = tickets;
 		this.assignments = assignments;
 		this.events = events;
+		this.assignment = assignment;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
 	}
@@ -41,7 +45,6 @@ public class TicketCreationService {
 		}
 		try {
 			this.transaction.executeWithoutResult((status) -> save(tenantId, body));
-			return true;
 		}
 		catch (DataIntegrityViolationException ex) {
 			// The same complaint was sent twice at the same moment and the other one was first.
@@ -50,6 +53,8 @@ public class TicketCreationService {
 			}
 			throw ex;
 		}
+		this.assignment.assign(body.trackingCode(), tenantId);
+		return true;
 	}
 
 	private boolean alreadyExists(UUID tenantId, String trackingCode) {
@@ -69,8 +74,13 @@ public class TicketCreationService {
 				body.priority(), new Ticket.Findings(body.accusedDesignation(), body.againstBranchManager(),
 						body.needsReview(), body.confidence()),
 				body.submittedAt(), now));
-		this.assignments.save(new TicketAssignment(UUID.randomUUID(), ticket, body.designation(), body.level(), null,
-				null, now));
+		TicketAssignment first = new TicketAssignment(UUID.randomUUID(), ticket, body.designation(), body.level(),
+				null, null, now);
+		if (!TicketAssignmentService.TENANT_ADMIN.equalsIgnoreCase(body.designation())) {
+			// Should this service stop right after saving, the background job still finds someone.
+			first.tryAt(now.plus(TicketAssignmentService.TRY_AGAIN_AFTER));
+		}
+		this.assignments.save(first);
 		this.events.save(TicketEvent.bySystem(ticket, EventKind.CREATED, null, now));
 	}
 
