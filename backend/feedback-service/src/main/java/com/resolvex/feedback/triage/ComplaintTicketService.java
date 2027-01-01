@@ -142,7 +142,7 @@ public class ComplaintTicketService {
 		QrCode code = this.codes.findByIdAndTenantId(submission.getQrCodeId(), tenantId).orElseThrow();
 		String description = FeedbackText
 			.of(version.getQuestions(), this.answers.findBySubmissionIdAndTenantId(submissionId, tenantId), this.json)
-			.text();
+			.forStaff();
 		return new Work(tenantId,
 				new NewTicket(submission.getTrackingCode(), submission.getBranchId(), code.getBranchName(),
 						code.getName(), description, triage.getPriority(), assignment.getDesignation(),

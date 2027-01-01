@@ -28,12 +28,14 @@ final class FeedbackText {
 	/**
 	 * The text for the model, and what the rules need to know about it.
 	 *
+	 * @param forStaff the same answers for the ticket: what the customer wrote comes first, without the question, so
+	 * the title of the ticket starts with their own words
 	 * @param comment whether the customer wrote something in their own words
 	 * @param choices whether they picked any option, which tells the model what it was about
 	 * @param rated whether they gave any star rating
 	 * @param lowRating whether any rating is {@value #LOW_RATING} stars or fewer
 	 */
-	record Read(String text, boolean comment, boolean choices, boolean rated, boolean lowRating) {
+	record Read(String text, String forStaff, boolean comment, boolean choices, boolean rated, boolean lowRating) {
 
 		/** Stars and nothing else: there are no words for a model to read. */
 		boolean onlyStars() {
@@ -46,6 +48,8 @@ final class FeedbackText {
 		Map<String, SubmissionAnswer> byQuestion = answers.stream()
 			.collect(Collectors.toMap(SubmissionAnswer::getQuestionId, Function.identity()));
 		StringBuilder text = new StringBuilder();
+		StringBuilder ownWords = new StringBuilder();
+		StringBuilder otherAnswers = new StringBuilder();
 		boolean comment = false;
 		boolean choices = false;
 		boolean rated = false;
@@ -73,10 +77,20 @@ final class FeedbackText {
 			else {
 				choices = true;
 			}
-			text.append(question.text()).append(": ").append(written).append('\n');
+			String line = question.text() + ": " + written + '\n';
+			text.append(line);
+			if ("feedback".equals(type)) {
+				ownWords.append(written).append('\n');
+			}
+			else {
+				otherAnswers.append(line);
+			}
 		}
-		String all = (text.length() > MAX_LENGTH) ? text.substring(0, MAX_LENGTH) : text.toString().strip();
-		return new Read(all, comment, choices, rated, lowRating);
+		return new Read(shorten(text), shorten(ownWords.append(otherAnswers)), comment, choices, rated, lowRating);
+	}
+
+	private static String shorten(StringBuilder text) {
+		return (text.length() > MAX_LENGTH) ? text.substring(0, MAX_LENGTH) : text.toString().strip();
 	}
 
 }
