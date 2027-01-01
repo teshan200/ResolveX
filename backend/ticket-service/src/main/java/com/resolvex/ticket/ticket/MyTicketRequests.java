@@ -22,6 +22,13 @@ final class MyTicketRequests {
 			@Size(max = 250, message = "The note can have up to 250 characters") String note) {
 	}
 
+	/** @param reason one of the app's reasons, for example "Needs a management decision" */
+	record Escalation(@NotBlank(message = "The reason is required") @Size(max = 100,
+			message = "The reason can have up to 100 characters") String reason,
+			@NotBlank(message = "Say what happened") @Size(max = 500,
+					message = "The note can have up to 500 characters") String note) {
+	}
+
 	record Resolution(@NotBlank(message = "Say how it was resolved") @Size(max = 500,
 			message = "The note can have up to 500 characters") String note) {
 	}

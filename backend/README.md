@@ -354,9 +354,10 @@ Only active `STAFF` users may call it. The company comes from tenant-service (`G
 | `GET /api/v1/my-tickets/{trackingCode}` | One ticket with the full text, its history (newest first) and who it was escalated to. After an escalation the earlier employee no longer sees what is added. |
 | `POST .../{trackingCode}/claim` | Takes the ticket. No body. |
 | `POST .../{trackingCode}/progress` | `{ "status": "CLAIMED" or "IN_PROGRESS", "note" }`. A new status, a note (up to 250 characters) or both. |
+| `POST .../{trackingCode}/escalate` | `{ "reason", "note" }`, both required, the note up to 500 characters. For a ticket they cannot resolve: it goes to the next level, by the same rules as after a passed deadline. |
 | `POST .../{trackingCode}/resolve` | `{ "note" }`, required, up to 500 characters. |
 
-The three `POST` calls answer the ticket as it stands afterwards. 409 means the change is no longer possible: the ticket is not claimed yet, already resolved or escalated. Claiming or resolving twice counts once.
+The `POST` calls answer the ticket as it stands afterwards. 409 means the change is not possible: the ticket is not claimed yet, already resolved or escalated, or nobody at a higher level can take it over. Claiming, resolving or escalating twice counts once.
 
 ### Internal API (ticket-service)
 

@@ -3,6 +3,8 @@ package com.resolvex.ticket.ticket;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Predicate;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -84,10 +86,31 @@ public class TicketEscalationService {
 	 * @param assignmentId the assignment the deadline was for, so that a late or repeated call changes nothing
 	 */
 	public Result deadlinePassed(UUID tenantId, String trackingCode, UUID assignmentId, Missed missed) {
+		return escalate(tenantId, trackingCode, (current) -> stillMissed(current, assignmentId, missed),
+				(ticket, now) -> TicketEvent.bySystem(ticket, EventKind.ESCALATED, missed.note, now));
+	}
+
+	/**
+	 * The employee who claimed it cannot resolve it. Same errors as for a deadline.
+	 *
+	 * @param assignmentId the assignment they have it by
+	 */
+	Result handOver(UUID tenantId, String trackingCode, UUID assignmentId, Person me, String note) {
+		return escalate(tenantId, trackingCode,
+				(current) -> isStill(current, assignmentId) && current.getClaimedAt() != null,
+				(ticket, now) -> TicketEvent.by(me.id(), me.name(), ticket, EventKind.ESCALATED, note, now));
+	}
+
+	/**
+	 * @param applies whether the ticket should still be escalated, given who has it now
+	 * @param event the line of history that says why
+	 */
+	private Result escalate(UUID tenantId, String trackingCode, Predicate<TicketAssignment> applies,
+			BiFunction<Ticket, Instant, TicketEvent> event) {
 		Ticket ticket = this.tickets.findByTrackingCodeAndTenantId(trackingCode, tenantId)
 			.orElseThrow(() -> ApiException.notFound("Ticket not found"));
 		TicketAssignment current = current(ticket);
-		if (!stillMissed(current, assignmentId, missed)) {
+		if (!applies.test(current)) {
 			return new Result(Outcome.NOT_NEEDED, idOf(current));
 		}
 		CandidateFinder.Above above;
@@ -99,18 +122,19 @@ public class TicketEscalationService {
 			throw ApiException.serviceUnavailable("The next person cannot be found right now");
 		}
 		if (above.candidates() == null) {
-			return new Result(above.atTheTop() ? Outcome.AT_THE_TOP : Outcome.NOBODY_AVAILABLE, assignmentId);
+			return new Result(above.atTheTop() ? Outcome.AT_THE_TOP : Outcome.NOBODY_AVAILABLE,
+					current.getId());
 		}
-		return this.transaction
-			.execute((status) -> move(ticket, assignmentId, missed, above.candidates()));
+		return this.transaction.execute((status) -> move(ticket, applies, event, above.candidates()));
 	}
 
-	private Result move(Ticket seen, UUID assignmentId, Missed missed, Candidates candidates) {
+	private Result move(Ticket seen, Predicate<TicketAssignment> applies,
+			BiFunction<Ticket, Instant, TicketEvent> event, Candidates candidates) {
 		this.chooser.waitForTurn(seen.getBranchId());
 		// Locked and read again: it may have been claimed or resolved while the next person was looked up.
 		Ticket ticket = this.tickets.lock(seen.getTrackingCode(), seen.getTenantId()).orElseThrow();
 		TicketAssignment current = current(ticket);
-		if (!stillMissed(current, assignmentId, missed)) {
+		if (!applies.test(current)) {
 			return new Result(Outcome.NOT_NEEDED, idOf(current));
 		}
 		Instant now = this.clock.instant();
@@ -122,7 +146,7 @@ public class TicketEscalationService {
 		TicketAssignment given = this.assignments.save(new TicketAssignment(UUID.randomUUID(), ticket, designation,
 				candidates.level(), next.id(), next.name(), now));
 		ticket.moveTo(TicketStatus.ASSIGNED);
-		this.events.save(TicketEvent.bySystem(ticket, EventKind.ESCALATED, missed.note, now));
+		this.events.save(event.apply(ticket, now));
 		this.events.save(
 				TicketEvent.bySystem(ticket, EventKind.ASSIGNED, next.name() + " (" + designation + ")", now));
 		return new Result(Outcome.ESCALATED, given.getId());
@@ -140,8 +164,12 @@ public class TicketEscalationService {
 	}
 
 	private static boolean stillMissed(TicketAssignment current, UUID assignmentId, Missed missed) {
-		return current != null && current.getId().equals(assignmentId) && current.getEmployeeId() != null
-				&& (missed == Missed.RESOLVE || current.getClaimedAt() == null);
+		return isStill(current, assignmentId) && (missed == Missed.RESOLVE || current.getClaimedAt() == null);
+	}
+
+	/** Whether an employee still has the ticket by this assignment. */
+	private static boolean isStill(TicketAssignment current, UUID assignmentId) {
+		return current != null && current.getId().equals(assignmentId) && current.getEmployeeId() != null;
 	}
 
 }

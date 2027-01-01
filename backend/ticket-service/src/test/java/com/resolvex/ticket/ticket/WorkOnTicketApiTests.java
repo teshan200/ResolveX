@@ -34,6 +34,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.resolvex.ticket.identity.Caller;
 import com.resolvex.ticket.identity.TenantServiceClient;
+import com.resolvex.ticket.org.BranchHierarchy;
 import com.resolvex.ticket.org.OrgServiceClient;
 import com.resolvex.ticket.org.Person;
 
@@ -118,6 +119,17 @@ class WorkOnTicketApiTests {
 		return act("resolve", "{\"note\":\"%s\"}".formatted(note));
 	}
 
+	private ResultActions escalate(String note) throws Exception {
+		return act("escalate", "{\"reason\":\"Needs a management decision\",\"note\":\"%s\"}".formatted(note));
+	}
+
+	private void kamalIsAbove(boolean available) {
+		when(this.org.hierarchy(any(), any())).thenReturn(new BranchHierarchy(
+				List.of(new BranchHierarchy.Level(1, List.of("Waiter")),
+						new BranchHierarchy.Level(2, List.of("Head Waiter")))));
+		when(this.org.available(any(), any(), any())).thenReturn(available ? List.of(this.kamal) : List.of());
+	}
+
 	private void escalated() {
 		this.jdbc.update("UPDATE ticket_assignments SET ended_at = now(), end_reason = 'ESCALATED'"
 				+ " WHERE tracking_code = ?", CODE);
@@ -194,6 +206,59 @@ class WorkOnTicketApiTests {
 		progress("IN_PROGRESS", "x").andExpect(status().isConflict());
 		resolve("x").andExpect(status().isConflict());
 		assertThat(history()).containsExactly("CLAIMED");
+	}
+
+	@Test
+	void aTicketTheyCannotResolveGoesToTheNextLevel() throws Exception {
+		kamalIsAbove(true);
+		claim();
+
+		escalate(" Guest wants a refund ").andExpect(status().isOk())
+			.andExpect(jsonPath("$.ticket.status").value("ESCALATED"))
+			.andExpect(jsonPath("$.escalatedTo.name").value("Kamal Silva"))
+			.andExpect(jsonPath("$.escalatedTo.designation").value("Head Waiter"))
+			.andExpect(jsonPath("$.history[1].kind").value("ESCALATED"))
+			.andExpect(jsonPath("$.history[1].byMe").value(true))
+			.andExpect(jsonPath("$.history[1].note").value("Needs a management decision: Guest wants a refund"));
+		// Sent again after a lost connection: it does not move up another level.
+		escalate("Guest wants a refund").andExpect(status().isOk());
+		assertThat(history()).containsExactly("CLAIMED", "ESCALATED", "ASSIGNED");
+
+		signIn(this.kamal);
+		claim().andExpect(status().isOk())
+			.andExpect(jsonPath("$.history[2].note").value("Needs a management decision: Guest wants a refund"));
+	}
+
+	@Test
+	void whenNobodyCanTakeOverTheyKeepItAndAreTold() throws Exception {
+		claim();
+		kamalIsAbove(false);
+		escalate("x").andExpect(status().isConflict())
+			.andExpect(jsonPath("$.message")
+				.value("Nobody at a higher level is available right now. Try again in a few minutes."));
+
+		when(this.org.hierarchy(any(), any()))
+			.thenReturn(new BranchHierarchy(List.of(new BranchHierarchy.Level(1, List.of("Waiter")))));
+		escalate("x").andExpect(status().isConflict())
+			.andExpect(jsonPath("$.message").value("There is no higher level to escalate to"));
+		assertThat(history()).containsExactly("CLAIMED");
+	}
+
+	@Test
+	void onlyTheirOwnClaimedTicketCanBeEscalatedAndOnlyWithANote() throws Exception {
+		kamalIsAbove(true);
+		escalate("x").andExpect(status().isConflict())
+			.andExpect(jsonPath("$.message").value("Claim this ticket first"));
+		claim();
+		escalate(" ").andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.note").exists());
+		escalate("a".repeat(501)).andExpect(status().isBadRequest());
+		signIn(this.kamal);
+		escalate("x").andExpect(status().isNotFound());
+		signIn(this.nimal);
+		resolve("Replaced it");
+		escalate("x").andExpect(status().isConflict())
+			.andExpect(jsonPath("$.message").value("This ticket is already resolved"));
+		assertThat(history()).containsExactly("CLAIMED", "RESOLVED");
 	}
 
 	@Test

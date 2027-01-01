@@ -50,6 +50,13 @@ class MyTicketsController {
 				trackingCode, body);
 	}
 
+	@PostMapping("/{trackingCode}/escalate")
+	MyTickets.Detail escalate(TicketAuthenticationToken caller, @PathVariable String trackingCode,
+			@Valid @RequestBody MyTicketRequests.Escalation body) {
+		return this.work.escalate(caller.getPrincipal().tenantId(), caller.getCredentials().getTokenValue(),
+				trackingCode, body);
+	}
+
 	@PostMapping("/{trackingCode}/resolve")
 	MyTickets.Detail resolve(TicketAuthenticationToken caller, @PathVariable String trackingCode,
 			@Valid @RequestBody MyTicketRequests.Resolution body) {

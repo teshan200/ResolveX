@@ -16,11 +16,13 @@ import com.resolvex.ticket.org.OrgServiceClient;
 import com.resolvex.ticket.org.Person;
 
 /**
- * What an employee does with a ticket they have: claim it, tell how it is going, resolve it. Claiming or resolving
- * twice is the same as once, so the app can safely send it again after a lost connection.
+ * What an employee does with a ticket they have: claim it, tell how it is going, resolve it or pass it up. Claiming,
+ * resolving or escalating twice is the same as once, so the app can safely send it again after a lost connection.
  */
 @Service
 class TicketWorkService {
+
+	private static final String CLAIM_FIRST = "Claim this ticket first";
 
 	private final TicketRepository tickets;
 
@@ -30,6 +32,8 @@ class TicketWorkService {
 
 	private final MyTicketsService myTickets;
 
+	private final TicketEscalationService escalation;
+
 	private final OrgServiceClient org;
 
 	private final TransactionTemplate transaction;
@@ -37,12 +41,13 @@ class TicketWorkService {
 	private final Clock clock;
 
 	TicketWorkService(TicketRepository tickets, TicketAssignmentRepository assignments, TicketEventRepository events,
-			MyTicketsService myTickets, OrgServiceClient org, PlatformTransactionManager transactionManager,
-			Clock clock) {
+			MyTicketsService myTickets, TicketEscalationService escalation, OrgServiceClient org,
+			PlatformTransactionManager transactionManager, Clock clock) {
 		this.tickets = tickets;
 		this.assignments = assignments;
 		this.events = events;
 		this.myTickets = myTickets;
+		this.escalation = escalation;
 		this.org = org;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
@@ -94,6 +99,34 @@ class TicketWorkService {
 		});
 	}
 
+	/** They cannot resolve it, so it goes to someone at the next level. */
+	MyTickets.Detail escalate(UUID tenantId, String accessToken, String trackingCode,
+			MyTicketRequests.Escalation request) {
+		Person me = this.org.me(accessToken);
+		TicketAssignment mine = mine(tenantId, me, trackingCode);
+		if (mine.getEndReason() != EndReason.ESCALATED) {
+			mustStillHave(mine);
+			if (mine.getClaimedAt() == null) {
+				throw conflict(CLAIM_FIRST);
+			}
+			String note = request.reason().strip() + ": " + request.note().strip();
+			switch (this.escalation.handOver(tenantId, trackingCode, mine.getId(), me, note).outcome()) {
+				case NOBODY_AVAILABLE ->
+					throw conflict("Nobody at a higher level is available right now. Try again in a few minutes.");
+				case AT_THE_TOP -> throw conflict("There is no higher level to escalate to");
+				case NOT_NEEDED -> {
+					// It changed at the same moment. Moved on by its deadline is fine too; resolved is not.
+					if (mine(tenantId, me, trackingCode).getEndReason() != EndReason.ESCALATED) {
+						throw conflict("This ticket is already resolved");
+					}
+				}
+				case ESCALATED -> {
+				}
+			}
+		}
+		return this.myTickets.detail(tenantId, me.id(), trackingCode);
+	}
+
 	/**
 	 * Makes one change to a ticket and answers how it stands afterwards. The ticket is locked first, so a claim and
 	 * an escalation at the same moment happen one after the other and the second one sees what the first one did.
@@ -102,17 +135,22 @@ class TicketWorkService {
 			BiConsumer<Ticket, TicketAssignment> change) {
 		return this.transaction.execute((status) -> {
 			Ticket ticket = this.tickets.lock(trackingCode, tenantId).orElseThrow(TicketWorkService::notFound);
-			List<TicketAssignment> mine = this.assignments
-				.findByTrackingCodeAndTenantIdOrderByAssignedAt(trackingCode, tenantId)
-				.stream()
-				.filter((assignment) -> me.id().equals(assignment.getEmployeeId()))
-				.toList();
-			if (mine.isEmpty()) {
-				throw notFound();
-			}
-			change.accept(ticket, mine.getLast());
+			change.accept(ticket, mine(tenantId, me, trackingCode));
 			return this.myTickets.detail(tenantId, me.id(), trackingCode);
 		});
+	}
+
+	/** The last time they had the ticket. 404 when they never did. */
+	private TicketAssignment mine(UUID tenantId, Person me, String trackingCode) {
+		List<TicketAssignment> mine = this.assignments
+			.findByTrackingCodeAndTenantIdOrderByAssignedAt(trackingCode, tenantId)
+			.stream()
+			.filter((assignment) -> me.id().equals(assignment.getEmployeeId()))
+			.toList();
+		if (mine.isEmpty()) {
+			throw notFound();
+		}
+		return mine.getLast();
 	}
 
 	private void record(Ticket ticket, Person me, EventKind kind, String note, Instant now) {
@@ -130,7 +168,7 @@ class TicketWorkService {
 
 	private static void mustBeClaimed(Ticket ticket) {
 		if (ticket.getStatus() == TicketStatus.ASSIGNED) {
-			throw conflict("Claim this ticket first");
+			throw conflict(CLAIM_FIRST);
 		}
 	}
 
