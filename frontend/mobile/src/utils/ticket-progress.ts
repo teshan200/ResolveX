@@ -16,13 +16,12 @@ export const QUICK_SNIPPETS = [
 ] as const;
 
 /**
- * Staff can only update progress on tickets they have claimed. Escalated and SLA-breached tickets
- * are view only, and assigned tickets must be claimed first.
+ * Staff can only work on tickets they have claimed. The lists and the ticket screen also lock
+ * overdue ones. The forms do not: a deadline passing must not throw away what someone is typing,
+ * and the server refuses a ticket that has moved on.
  */
 export function canUpdateProgress(ticket: TicketSummary): boolean {
-  return (
-    (ticket.status === 'claimed' || ticket.status === 'inProgress') && ticket.sla?.state !== 'breached'
-  );
+  return ticket.status === 'claimed' || ticket.status === 'inProgress';
 }
 
 /** Adds a snippet to the end of the note, as a new sentence, without exceeding the limit. */

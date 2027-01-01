@@ -7,6 +7,16 @@ import type { TicketTimelineEvent, TicketTimelineEventKind } from '@/types/ticke
 import { formatEventTime } from '@/utils/ticket-timeline';
 
 const EVENT: Record<TicketTimelineEventKind, { title: string; icon: ImageSource; bg: string }> = {
+  created: {
+    title: 'Ticket created',
+    icon: require('@/assets/images/tickets/detail-created.svg'),
+    bg: TicketColors.status.closed.bg,
+  },
+  assigned: {
+    title: 'Assigned',
+    icon: require('@/assets/images/home/status-assigned.svg'),
+    bg: TicketColors.status.assigned.bg,
+  },
   claimed: {
     title: 'Ticket claimed',
     icon: require('@/assets/images/tickets/timeline-claimed.svg'),
@@ -18,9 +28,14 @@ const EVENT: Record<TicketTimelineEventKind, { title: string; icon: ImageSource;
     bg: TicketColors.status.inProgress.bg,
   },
   escalated: {
-    title: 'Escalated to Supervisor',
+    title: 'Escalated',
     icon: require('@/assets/images/tickets/timeline-escalated.svg'),
     bg: TicketColors.status.escalated.bg,
+  },
+  resolved: {
+    title: 'Resolved',
+    icon: require('@/assets/images/home/status-resolved.svg'),
+    bg: TicketColors.status.resolved.bg,
   },
 };
 

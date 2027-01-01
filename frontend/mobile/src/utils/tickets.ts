@@ -5,6 +5,7 @@ import type {
   TicketFilters,
   TicketSort,
 } from '@/types/ticket-filters';
+import { getSlaState } from '@/utils/sla';
 
 export const DEFAULT_FILTERS: TicketFilters = {
   statuses: [],
@@ -34,8 +35,9 @@ export const SORT_LABELS: Record<TicketSort, string> = {
 
 const PRIORITY_RANK: Record<TicketPriority, number> = { critical: 0, high: 1, medium: 2, normal: 3 };
 
-/** Most urgent first. */
-const SLA_RANK: Record<SlaState, number> = { breached: 0, warning: 1, onTrack: 2, met: 3 };
+/** Most urgent first. Tickets without a deadline come last. */
+const SLA_RANK: Record<SlaState, number> = { breached: 0, warning: 1, onTrack: 2 };
+const NO_DEADLINE_RANK = 3;
 
 const STATUS_RANK: Record<TicketStatus, number> = {
   assigned: 0,
@@ -53,21 +55,24 @@ export function isOpenTicket(ticket: TicketSummary): boolean {
   return OPEN_STATUSES.includes(ticket.status as FilterableStatus);
 }
 
-function matchesSla(ticket: TicketSummary, sla: TicketFilters['sla']): boolean {
+function matchesSla(ticket: TicketSummary, sla: TicketFilters['sla'], now: number): boolean {
   switch (sla) {
     case 'any':
       return true;
-    // "SLA met" is styled as on track in the design, so it counts as on track here.
     case 'onTrack':
-      return ticket.sla?.state === 'onTrack' || ticket.sla?.state === 'met';
+      return getSlaState(ticket, now) === 'onTrack';
     case 'atRisk':
-      return ticket.sla?.state === 'warning';
+      return getSlaState(ticket, now) === 'warning';
     case 'breached':
-      return ticket.sla?.state === 'breached';
+      return getSlaState(ticket, now) === 'breached';
   }
 }
 
-export function matchesFilters(ticket: TicketSummary, filters: TicketFilters): boolean {
+export function matchesFilters(
+  ticket: TicketSummary,
+  filters: TicketFilters,
+  now: number = Date.now(),
+): boolean {
   if (filters.statuses.length > 0) {
     // Escalated tickets have their own status, so they are only matched by the Escalation filter.
     if (!filters.statuses.includes(ticket.status as FilterableStatus)) return false;
@@ -75,14 +80,15 @@ export function matchesFilters(ticket: TicketSummary, filters: TicketFilters): b
   if (filters.escalation === 'escalated' && ticket.status !== 'escalated') return false;
   if (filters.escalation === 'notEscalated' && ticket.status === 'escalated') return false;
   if (filters.priority !== 'all' && ticket.priority !== filters.priority) return false;
-  return matchesSla(ticket, filters.sla);
+  return matchesSla(ticket, filters.sla, now);
 }
 
 export function filterTickets(
   tickets: readonly TicketSummary[],
   filters: TicketFilters,
+  now: number = Date.now(),
 ): TicketSummary[] {
-  return tickets.filter((ticket) => matchesFilters(ticket, filters));
+  return tickets.filter((ticket) => matchesFilters(ticket, filters, now));
 }
 
 const byNewest = (a: TicketSummary, b: TicketSummary) =>
@@ -91,15 +97,21 @@ const byNewest = (a: TicketSummary, b: TicketSummary) =>
 const byPriority = (a: TicketSummary, b: TicketSummary) =>
   PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
 
-/** Tickets without a deadline come last. */
-const slaRank = ({ sla }: TicketSummary) => (sla ? SLA_RANK[sla.state] : SLA_RANK.met);
-
-/** Within the same SLA state, the older ticket is closer to its deadline. */
-const bySlaUrgency = (a: TicketSummary, b: TicketSummary) =>
-  slaRank(a) - slaRank(b) || -byNewest(a, b);
-
 /** Returns a sorted copy. Ties fall back to the next most meaningful key. */
-export function sortTickets(tickets: readonly TicketSummary[], sort: TicketSort): TicketSummary[] {
+export function sortTickets(
+  tickets: readonly TicketSummary[],
+  sort: TicketSort,
+  now: number = Date.now(),
+): TicketSummary[] {
+  const slaRank = (ticket: TicketSummary) => {
+    const state = getSlaState(ticket, now);
+    return state ? SLA_RANK[state] : NO_DEADLINE_RANK;
+  };
+  const dueTime = ({ deadline }: TicketSummary) =>
+    deadline ? new Date(deadline.dueAt).getTime() : 0;
+  /** Within the same SLA state, the deadline that comes first. */
+  const bySlaUrgency = (a: TicketSummary, b: TicketSummary) =>
+    slaRank(a) - slaRank(b) || dueTime(a) - dueTime(b) || -byNewest(a, b);
   const compare = (a: TicketSummary, b: TicketSummary): number => {
     switch (sort) {
       case 'newest':

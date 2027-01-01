@@ -4,7 +4,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PriorityBadge, SlaTimer, StatusBadge } from '@/components/tickets/ticket-badges';
 import { Brand, InterFonts, MonoFonts, Radius, Spacing, TicketColors } from '@/constants/theme';
+import { useNow } from '@/hooks/use-now';
 import type { TicketStatus, TicketSummary } from '@/types/ticket';
+import { getSlaState } from '@/utils/sla';
 
 export type TicketActionId = 'claim' | 'update' | 'resolve' | 'viewOnly';
 
@@ -45,11 +47,11 @@ const VIEW_ONLY: TicketAction = {
  * Per the Figma note, escalated and SLA-breached tickets are view only. Resolved and closed
  * tickets have no action.
  */
-function getAction(ticket: TicketSummary): TicketAction | null {
+function getAction(ticket: TicketSummary, now: number): TicketAction | null {
   if (ticket.status === 'resolved' || ticket.status === 'closed') {
     return null;
   }
-  if (ticket.status === 'escalated' || ticket.sla?.state === 'breached') {
+  if (ticket.status === 'escalated' || getSlaState(ticket, now) === 'breached') {
     return VIEW_ONLY;
   }
   return ACTIONS[ticket.status] ?? null;
@@ -62,7 +64,8 @@ const ACTION_STYLES = {
 } as const;
 
 export function TicketCard({ ticket, onPress, actionHandlers }: TicketCardProps) {
-  const action = getAction(ticket);
+  const now = useNow(ticket.deadline !== null);
+  const action = getAction(ticket, now);
   const onActionPress = action ? actionHandlers?.[action.id] : undefined;
 
   return (
@@ -82,7 +85,7 @@ export function TicketCard({ ticket, onPress, actionHandlers }: TicketCardProps)
             <Text style={styles.ticketNumber}>{ticket.ticketNumber}</Text>
             <PriorityBadge priority={ticket.priority} />
           </View>
-          {ticket.sla && <SlaTimer state={ticket.sla.state} label={ticket.sla.label} />}
+          {ticket.deadline && <SlaTimer deadline={ticket.deadline} />}
         </View>
 
         <View style={styles.titleBlock}>

@@ -15,7 +15,7 @@ export function TicketContextCard({ ticket }: { ticket: TicketSummary }) {
             <Text style={styles.ticketNumber}>{ticket.ticketNumber}</Text>
             <PriorityBadge priority={ticket.priority} />
           </View>
-          {ticket.sla && <SlaTimer state={ticket.sla.state} label={ticket.sla.label} />}
+          {ticket.deadline && <SlaTimer deadline={ticket.deadline} />}
         </View>
         <Text style={styles.title} numberOfLines={2}>
           {[ticket.title, ticket.servicePoint].filter(Boolean).join(' · ')}

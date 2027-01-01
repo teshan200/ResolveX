@@ -3,7 +3,9 @@ import type { ImageSource } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { InterFonts, MonoFonts, Radius, Spacing, TicketColors } from '@/constants/theme';
-import type { SlaState, TicketPriority, TicketStatus } from '@/types/ticket';
+import { useNow } from '@/hooks/use-now';
+import type { SlaState, TicketDeadline, TicketPriority, TicketStatus } from '@/types/ticket';
+import { getSla } from '@/utils/sla';
 
 const PRIORITY: Record<TicketPriority, { label: string; icon: ImageSource }> = {
   critical: { label: 'CRITICAL', icon: require('@/assets/images/home/priority-critical.svg') },
@@ -25,8 +27,6 @@ const SLA_ICON: Record<SlaState, ImageSource> = {
   onTrack: require('@/assets/images/home/sla-on-track.svg'),
   warning: require('@/assets/images/home/sla-warning.svg'),
   breached: require('@/assets/images/home/sla-breached.svg'),
-  // "SLA met" reuses the on-track icon, as in Figma.
-  met: require('@/assets/images/home/sla-on-track.svg'),
 };
 
 export function PriorityBadge({ priority }: { priority: TicketPriority }) {
@@ -51,7 +51,9 @@ export function StatusBadge({ status }: { status: TicketStatus }) {
   );
 }
 
-export function SlaTimer({ state, label }: { state: SlaState; label: string }) {
+/** Counts down to the deadline, then up from it. */
+export function SlaTimer({ deadline }: { deadline: TicketDeadline }) {
+  const { state, label } = getSla(deadline, useNow());
   const colors = TicketColors.sla[state];
   return (
     <View style={[styles.sla, { backgroundColor: colors.bg }]}>

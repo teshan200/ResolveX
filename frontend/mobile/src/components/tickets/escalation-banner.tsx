@@ -3,10 +3,11 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Brand, InterFonts, Radius, TicketColors } from '@/constants/theme';
 import type { TicketEscalation } from '@/types/ticket';
-import { formatMinutesAgo } from '@/utils/ticket-timeline';
+import { formatTimeAgo } from '@/utils/ticket-timeline';
 
 /** Figma "Banner" on the "Ticket — Escalated" screen. */
 export function EscalationBanner({ escalation }: { escalation: TicketEscalation }) {
+  const { name, designation, at, byMe } = escalation;
   return (
     <View style={styles.banner}>
       <Image
@@ -16,11 +17,11 @@ export function EscalationBanner({ escalation }: { escalation: TicketEscalation 
       />
       <View style={styles.text}>
         <Text style={styles.title}>
-          Escalated to {escalation.escalatedTo} ({escalation.escalatedToRole})
+          Escalated to {name ? `${name} (${designation})` : designation}
         </Text>
         <Text style={styles.message}>
-          {escalation.reason} {formatMinutesAgo(escalation.escalatedAt)}, so this ticket was
-          escalated. It stays visible to you, but claiming, updating and resolving are locked.
+          {byMe ? 'You passed this ticket on' : 'A deadline was missed, so this ticket moved on'}{' '}
+          {formatTimeAgo(at)}. You can still see it, but you can’t claim, update or resolve it.
         </Text>
       </View>
     </View>

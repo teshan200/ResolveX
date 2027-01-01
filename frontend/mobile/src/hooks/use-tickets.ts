@@ -2,12 +2,10 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
 import { useTicketsRepository } from '@/hooks/use-tickets-repository';
+import { TICKETS_REFRESH_MS } from '@/constants/tickets';
 import type { TicketSummary } from '@/types/ticket';
 
 export type TicketsStatus = 'loading' | 'ready' | 'error';
-
-/** A new ticket may have to be claimed within minutes, so the list does not wait for a tap. */
-const REFRESH_MS = 30000;
 
 /**
  * Loads the staff member's tickets for the Home and Tickets screens. It refreshes whenever the
@@ -44,7 +42,7 @@ export function useTickets() {
     useCallback(() => {
       let cancelled = false;
       void fetchTickets(() => cancelled);
-      const timer = setInterval(() => void fetchTickets(() => cancelled), REFRESH_MS);
+      const timer = setInterval(() => void fetchTickets(() => cancelled), TICKETS_REFRESH_MS);
       return () => {
         cancelled = true;
         clearInterval(timer);

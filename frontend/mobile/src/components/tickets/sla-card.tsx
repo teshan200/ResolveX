@@ -2,25 +2,22 @@ import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Brand, InterFonts, Radius, TicketColors } from '@/constants/theme';
-import type { SlaState, TicketSlaDetail } from '@/types/ticket';
-import { formatClock } from '@/utils/sla-policy';
-import { RESOLVE_SLA_PHASE } from '@/utils/ticket-claim';
+import { useNow } from '@/hooks/use-now';
+import type { TicketDeadline } from '@/types/ticket';
+import { formatClock, getSla } from '@/utils/sla';
 
 const RESOLVE_BORDER = '#fecaca';
 const WARNING_BORDER = '#fde68a';
 const WARNING_SOLID = '#d97706';
 
-type SlaCardProps = {
-  state: SlaState;
-  detail: TicketSlaDetail;
-};
-
-export function SlaCard({ state, detail }: SlaCardProps) {
+/** The deadline that counts now, with its live countdown. */
+export function SlaCard({ deadline }: { deadline: TicketDeadline }) {
+  const { state, label, elapsedSeconds, totalSeconds } = getSla(deadline, useNow());
   // The resolution timer is always red, whatever the SLA state.
-  const isResolve = detail.phase === RESOLVE_SLA_PHASE;
+  const isResolve = deadline.kind === 'resolve';
   const colors = TicketColors.sla[isResolve ? 'breached' : state];
   const isWarning = !isResolve && state === 'warning';
-  const progress = Math.min(1, Math.max(0, detail.elapsedSeconds / detail.totalSeconds));
+  const progress = Math.min(1, Math.max(0, elapsedSeconds / totalSeconds));
 
   return (
     <View
@@ -38,10 +35,12 @@ export function SlaCard({ state, detail }: SlaCardProps) {
             style={styles.icon}
             contentFit="contain"
           />
-          <Text style={[styles.labelText, { color: colors.fg }]}>{detail.phase}</Text>
+          <Text style={[styles.labelText, { color: colors.fg }]}>
+            {isResolve ? 'Resolve within' : 'Claim within'}
+          </Text>
         </View>
         <Text style={[styles.countdown, { color: colors.fg }]}>
-          {formatClock(detail.totalSeconds - detail.elapsedSeconds)}
+          {state === 'breached' ? label : formatClock(totalSeconds - elapsedSeconds)}
         </Text>
       </View>
       <View style={styles.track}>
@@ -54,9 +53,11 @@ export function SlaCard({ state, detail }: SlaCardProps) {
       </View>
       <View style={styles.meta}>
         <Text style={styles.metaText}>
-          Elapsed {formatClock(detail.elapsedSeconds)} of {formatClock(detail.totalSeconds)}
+          Elapsed {formatClock(elapsedSeconds)} of {formatClock(totalSeconds)}
         </Text>
-        <Text style={styles.metaText}>Then escalates to {detail.escalatesTo}</Text>
+        <Text style={styles.metaText}>
+          {state === 'breached' ? 'Escalating to the next level' : 'Then goes to the next level'}
+        </Text>
       </View>
     </View>
   );

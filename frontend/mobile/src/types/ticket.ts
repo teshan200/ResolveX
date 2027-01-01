@@ -8,12 +8,16 @@ export type TicketStatus =
   | 'resolved'
   | 'closed';
 
-export type SlaState = 'onTrack' | 'warning' | 'breached' | 'met';
+export type SlaState = 'onTrack' | 'warning' | 'breached';
 
-export type TicketSla = {
-  state: SlaState;
-  /** Text shown in the timer pill, e.g. "08:42 left" or "SLA met". */
-  label: string;
+/** What has to be done by when: claiming the ticket first, then resolving it. */
+export type TicketDeadline = {
+  kind: 'claim' | 'resolve';
+  /** ISO 8601 timestamps. */
+  startsAt: string;
+  dueAt: string;
+  /** Share of the time that may pass before staff are warned. */
+  warnAtPercent: number;
 };
 
 /** The statuses a staff member can move a ticket between on the "Update progress" screen. */
@@ -56,12 +60,18 @@ export type TicketEscalationRequest = {
   note: string;
 };
 
-export type TicketTimelineEventKind = 'claimed' | 'progress' | 'escalated';
+export type TicketTimelineEventKind =
+  | 'created'
+  | 'assigned'
+  | 'claimed'
+  | 'progress'
+  | 'escalated'
+  | 'resolved';
 
 export type TicketTimelineEvent = {
   id: string;
   kind: TicketTimelineEventKind;
-  /** Who did it, e.g. "you" or "SLA engine". */
+  /** Who did it, e.g. "you" or "ResolveX". */
   actor: string;
   /** ISO 8601 timestamp. */
   at: string;
@@ -69,12 +79,13 @@ export type TicketTimelineEvent = {
 };
 
 export type TicketEscalation = {
-  escalatedTo: string;
-  escalatedToRole: string;
+  /** Who has the ticket now. Null while nobody there can take it. */
+  name: string | null;
+  designation: string;
   /** ISO 8601 timestamp. */
-  escalatedAt: string;
-  /** Why it was escalated, e.g. "Resolution SLA breached". */
-  reason: string;
+  at: string;
+  /** True when this staff member passed it on, false when a deadline was missed. */
+  byMe: boolean;
 };
 
 /** The ticket fields shown on list cards. */
@@ -90,22 +101,17 @@ export type TicketSummary = {
   servicePoint: string | null;
   /** ISO 8601 timestamp. Used for "Newest" / "Oldest" sorting. */
   createdAt: string;
-  /** Null when there is no deadline to show. */
-  sla: TicketSla | null;
+  /**
+   * Null when nothing is left to time, or while the company's SLA policy is not known. See
+   * `getSla` for how it stands at a moment.
+   */
+  deadline: TicketDeadline | null;
 };
 
 export type TicketGuest = {
   name: string;
   notification: string;
   photoCount: number;
-};
-
-export type TicketSlaDetail = {
-  phase: string;
-  elapsedSeconds: number;
-  totalSeconds: number;
-  escalatesTo: string;
-  policy: string;
 };
 
 /** What the ticket detail screen shows besides the list-card fields. */
@@ -117,7 +123,8 @@ export type TicketDetailContent = {
   guest?: TicketGuest;
   orderRef?: string;
   assignedTo?: string;
-  slaDetail?: TicketSlaDetail;
+  /** ISO 8601 timestamp, or null while it is not known. */
+  resolveDueAt: string | null;
   /** Present when the ticket has been escalated. */
   escalation?: TicketEscalation;
   /** Newest first. */

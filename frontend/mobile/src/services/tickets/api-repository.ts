@@ -1,16 +1,23 @@
 /** The signed-in staff member's tickets, kept by ticket-service. */
 
 import type {
+  TicketDeadline,
   TicketDetail,
   TicketPriority,
-  TicketSla,
   TicketStatus,
   TicketSummary,
+  TicketTimelineEvent,
+  TicketTimelineEventKind,
 } from '@/types/ticket';
-import { formatClock, getSlaState } from '@/utils/sla-policy';
 
 import { createTicketsApi } from './api-client';
-import type { ApiTicketPriority, ApiTicketStatus, ApiTicketSummary } from './api-client';
+import type {
+  ApiTicketEvent,
+  ApiTicketEventKind,
+  ApiTicketPriority,
+  ApiTicketStatus,
+  ApiTicketSummary,
+} from './api-client';
 import type { TicketsRepository } from './repository';
 
 const PRIORITY: Record<ApiTicketPriority, TicketPriority> = {
@@ -28,24 +35,35 @@ const STATUS: Record<ApiTicketStatus, TicketStatus> = {
   RESOLVED: 'resolved',
 };
 
-/**
- * The deadline that counts now: claiming the ticket first, then resolving it. Null when nothing is
- * left to time, or while the company's SLA policy is not known.
- */
-function toSla(ticket: ApiTicketSummary, now: number): TicketSla | null {
+const EVENT_KIND: Record<ApiTicketEventKind, TicketTimelineEventKind> = {
+  CREATED: 'created',
+  ASSIGNED: 'assigned',
+  CLAIMED: 'claimed',
+  PROGRESS: 'progress',
+  ESCALATED: 'escalated',
+  RESOLVED: 'resolved',
+};
+
+/** Both deadlines count from when the staff member got the ticket, also after claiming it. */
+function toDeadline(ticket: ApiTicketSummary): TicketDeadline | null {
   if (ticket.status === 'ESCALATED' || ticket.status === 'RESOLVED') {
     return null;
   }
-  const dueAt = ticket.status === 'ASSIGNED' ? ticket.claimDueAt : ticket.resolveDueAt;
+  const kind = ticket.status === 'ASSIGNED' ? 'claim' : 'resolve';
+  const dueAt = kind === 'claim' ? ticket.claimDueAt : ticket.resolveDueAt;
   if (dueAt === null || ticket.warnAtPercent === null) {
     return null;
   }
-  const start = new Date(ticket.assignedAt).getTime();
-  const due = new Date(dueAt).getTime();
-  const left = (due - now) / 1000;
+  return { kind, startsAt: ticket.assignedAt, dueAt, warnAtPercent: ticket.warnAtPercent };
+}
+
+function toTimelineEvent(event: ApiTicketEvent): TicketTimelineEvent {
   return {
-    state: getSlaState((now - start) / 1000, (due - start) / 1000, ticket.warnAtPercent),
-    label: left > 0 ? `${formatClock(left)} left` : `−${formatClock(-left)}`,
+    id: String(event.id),
+    kind: EVENT_KIND[event.kind],
+    actor: event.byMe ? 'you' : (event.actor ?? 'ResolveX'),
+    at: event.at,
+    ...(event.note !== null ? { detail: event.note } : {}),
   };
 }
 
@@ -59,7 +77,7 @@ function toSummary(ticket: ApiTicketSummary): TicketSummary {
     branchName: ticket.branchName,
     servicePoint: ticket.servicePoint,
     createdAt: ticket.submittedAt,
-    sla: toSla(ticket, Date.now()),
+    deadline: toDeadline(ticket),
   };
 }
 
@@ -79,7 +97,16 @@ export function createApiTicketsRepository(accessToken: string): TicketsReposito
       ...(detail.confidence !== null
         ? { aiConfidence: Math.round(detail.confidence * 100) }
         : {}),
-      timeline: [],
+      resolveDueAt: summary.deadline ? detail.ticket.resolveDueAt : null,
+      ...(detail.escalatedTo
+        ? {
+            escalation: {
+              ...detail.escalatedTo,
+              byMe: detail.history.find((event) => event.kind === 'ESCALATED')?.byMe ?? false,
+            },
+          }
+        : {}),
+      timeline: detail.history.map(toTimelineEvent),
     };
   }
 

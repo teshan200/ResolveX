@@ -8,16 +8,18 @@ import { EscalationBanner } from '@/components/tickets/escalation-banner';
 import { LockedActionBar } from '@/components/tickets/locked-action-bar';
 import { SlaCard } from '@/components/tickets/sla-card';
 import { ClaimedActionBar, TicketActionBar } from '@/components/tickets/ticket-action-bar';
-import { PriorityBadge, SlaTimer, StatusBadge } from '@/components/tickets/ticket-badges';
+import { PriorityBadge, StatusBadge } from '@/components/tickets/ticket-badges';
 import { DetailTabs, TicketDetailsCard } from '@/components/tickets/ticket-details-card';
 import type { TicketDetailRow } from '@/components/tickets/ticket-details-card';
 import { TicketInfoCard } from '@/components/tickets/ticket-info-card';
 import { TicketTimeline } from '@/components/tickets/ticket-timeline';
 import { Brand, InterFonts, Radius, Spacing } from '@/constants/theme';
+import { useNow } from '@/hooks/use-now';
 import { useTicketDetail } from '@/hooks/use-ticket-detail';
 import type { TicketDetail } from '@/types/ticket';
+import { getSlaState } from '@/utils/sla';
 import { canClaimTicket } from '@/utils/ticket-claim';
-import { formatEventTime, formatMinutesAgo } from '@/utils/ticket-timeline';
+import { formatEventTime, formatTimeAgo } from '@/utils/ticket-timeline';
 
 const FIGMA_STATUS_BAR_HEIGHT = 44;
 
@@ -77,13 +79,13 @@ function getDetailRows(ticket: TicketDetail): TicketDetailRow[] {
       : null,
     {
       label: 'Created',
-      value: `${formatEventTime(ticket.createdAt)} · ${formatMinutesAgo(ticket.createdAt)}`,
+      value: `${formatEventTime(ticket.createdAt)} · ${formatTimeAgo(ticket.createdAt)}`,
       icon: require('@/assets/images/tickets/detail-created.svg'),
     },
-    ticket.slaDetail
+    ticket.resolveDueAt !== null
       ? {
-          label: 'SLA policy',
-          value: ticket.slaDetail.policy,
+          label: 'Resolve by',
+          value: formatEventTime(ticket.resolveDueAt),
           icon: require('@/assets/images/tickets/detail-policy.svg'),
         }
       : null,
@@ -93,8 +95,8 @@ function getDetailRows(ticket: TicketDetail): TicketDetailRow[] {
 
 function TicketOverview({ ticket }: { ticket: TicketDetail }) {
   const isClaimed = ticket.status === 'claimed' || ticket.status === 'inProgress';
-  // Nothing is left to time once a ticket is resolved or closed.
-  const isDone = ticket.status === 'resolved' || ticket.status === 'closed';
+  const now = useNow(ticket.deadline !== null);
+  const isOverdue = getSlaState(ticket, now) === 'breached';
 
   return (
     <>
@@ -106,9 +108,7 @@ function TicketOverview({ ticket }: { ticket: TicketDetail }) {
             <AiConfidenceBadge confidence={ticket.aiConfidence} />
           )}
         </View>
-        {ticket.slaDetail && ticket.sla && !isDone && (
-          <SlaCard state={ticket.sla.state} detail={ticket.slaDetail} />
-        )}
+        {ticket.deadline && <SlaCard deadline={ticket.deadline} />}
         <TicketInfoCard
           title={ticket.title}
           description={ticket.description}
@@ -122,14 +122,14 @@ function TicketOverview({ ticket }: { ticket: TicketDetail }) {
       {ticket.status === 'assigned' && (
         <TicketActionBar
           onClaim={
-            canClaimTicket(ticket)
+            canClaimTicket(ticket) && !isOverdue
               ? () =>
                   router.push({ pathname: '/tickets/[id]/claim', params: { id: ticket.id } })
               : undefined
           }
         />
       )}
-      {isClaimed && ticket.sla?.state !== 'breached' && (
+      {isClaimed && !isOverdue && (
         <ClaimedActionBar
           onUpdate={() =>
             router.push({ pathname: '/tickets/[id]/update-progress', params: { id: ticket.id } })
@@ -163,7 +163,6 @@ function TicketDetailContent({ ticket }: { ticket: TicketDetail }) {
         <View style={styles.complaint}>
           <View style={styles.complaintTitleRow}>
             <Text style={styles.complaintTitle}>{ticket.title}</Text>
-            {ticket.sla && <SlaTimer state={ticket.sla.state} label={ticket.sla.label} />}
           </View>
           {ticket.description !== '' && <Text style={styles.description}>{ticket.description}</Text>}
         </View>
