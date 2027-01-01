@@ -100,6 +100,9 @@ class TriageSubmissionTests {
 	private TriageService triageService;
 
 	@Autowired
+	private ComplaintTicketService ticketService;
+
+	@Autowired
 	private JdbcTemplate jdbc;
 
 	@Autowired
@@ -282,7 +285,62 @@ class TriageSubmissionTests {
 		Submission submission = submit("[{\"questionId\":\"q1\",\"type\":\"rating\",\"value\":2}]");
 
 		assertEquals(TriageStatus.DONE, triageOf(submission).getStatus());
-		assertNull(this.assignments.findById(submission.getId()).orElseThrow().getTicketCreatedAt());
+		SubmissionAssignment assignment = this.assignments.findById(submission.getId()).orElseThrow();
+		assertNull(assignment.getTicketCreatedAt());
+		assertEquals(1, assignment.getTicketAttempts());
+		assertNotNull(assignment.getTicketNextAttemptAt());
+	}
+
+	private static final String LOW_STARS = "[{\"questionId\":\"q1\",\"type\":\"rating\",\"value\":2}]";
+
+	/** Moves the next try of every ticket into the past. */
+	private void ticketsAreDue() {
+		this.entityManager.flush();
+		this.jdbc.update("UPDATE submission_assignments SET ticket_next_attempt_at = now() - interval '1 second'"
+				+ " WHERE ticket_created_at IS NULL AND tenant_id = ?", this.tenant);
+		this.entityManager.clear();
+	}
+
+	@Test
+	void aMissingTicketIsCreatedWhenTicketServiceIsBack() throws Exception {
+		doThrow(new ResourceAccessException("down")).doNothing().when(this.tickets).create(any(), any());
+		Submission submission = submit(LOW_STARS);
+
+		this.ticketService.retryDue();
+		verify(this.tickets, times(1)).create(any(), any());
+
+		ticketsAreDue();
+		this.ticketService.retryDue();
+		this.ticketService.retryDue();
+
+		verify(this.tickets, times(2)).create(any(), any());
+		SubmissionAssignment assignment = this.assignments.findById(submission.getId()).orElseThrow();
+		assertNotNull(assignment.getTicketCreatedAt());
+		assertNull(assignment.getTicketNextAttemptAt());
+	}
+
+	@Test
+	void whileTicketServiceIsDownOnlyOneComplaintIsTried() throws Exception {
+		doThrow(new ResourceAccessException("down")).when(this.tickets).create(any(), any());
+		submit(LOW_STARS);
+		submit(LOW_STARS);
+		ticketsAreDue();
+
+		this.ticketService.retryDue();
+
+		verify(this.tickets, times(3)).create(any(), any());
+	}
+
+	@Test
+	void aRefusedComplaintDoesNotHoldUpTheOthers() throws Exception {
+		doThrow(new IllegalStateException("refused")).when(this.tickets).create(any(), any());
+		submit(LOW_STARS);
+		submit(LOW_STARS);
+		ticketsAreDue();
+
+		this.ticketService.retryDue();
+
+		verify(this.tickets, times(4)).create(any(), any());
 	}
 
 	/** Moves a waiting row's turn into the past, as if the time had gone by. */

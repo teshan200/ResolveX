@@ -41,6 +41,12 @@ public class SubmissionAssignment {
 	@Column(name = "ticket_created_at")
 	private Instant ticketCreatedAt;
 
+	@Column(name = "ticket_attempts", nullable = false)
+	private int ticketAttempts;
+
+	@Column(name = "ticket_next_attempt_at")
+	private Instant ticketNextAttemptAt;
+
 	protected SubmissionAssignment() {
 	}
 
@@ -54,11 +60,19 @@ public class SubmissionAssignment {
 		this.accusedDesignation = accusedDesignation;
 		this.againstBranchManager = againstBranchManager;
 		this.assignedAt = assignedAt;
+		this.ticketNextAttemptAt = assignedAt.plus(SubmissionTriage.FIRST_RETRY);
 	}
 
 	/** ticket-service has the ticket now. */
 	public void ticketCreated(Instant now) {
 		this.ticketCreatedAt = now;
+		this.ticketNextAttemptAt = null;
+	}
+
+	/** The ticket could not be made; try again at the given time. */
+	public void retryTicketAt(Instant next) {
+		this.ticketAttempts++;
+		this.ticketNextAttemptAt = next;
 	}
 
 	public UUID getSubmissionId() {
@@ -96,6 +110,15 @@ public class SubmissionAssignment {
 	/** Null while the complaint has no ticket yet. */
 	public Instant getTicketCreatedAt() {
 		return this.ticketCreatedAt;
+	}
+
+	public int getTicketAttempts() {
+		return this.ticketAttempts;
+	}
+
+	/** Null once the complaint has its ticket. */
+	public Instant getTicketNextAttemptAt() {
+		return this.ticketNextAttemptAt;
 	}
 
 }

@@ -317,7 +317,7 @@ Every saved submission is classified as praise or a complaint, and a complaint i
 1. The submission is saved together with a `PENDING` row in `submission_triage`, in one transaction.
 2. feedback-service asks org-service for the branch's routing hierarchy, then ai-service what the feedback is.
 3. The row becomes `DONE`. A complaint also gets a row in `submission_assignments` (designation, level, the accused designation, whether that level is unfilled, and the time).
-4. ticket-service is asked to make the ticket of a complaint (`POST /internal/v1/tenants/{tenantId}/tickets`), with the same tracking code. It gives the ticket to an employee.
+4. ticket-service is asked to make the ticket of a complaint (`POST /internal/v1/tenants/{tenantId}/tickets`), with the same tracking code. It gives the ticket to an employee. A complaint without a ticket is tried again in the same way as a submission that is not classified, so a complaint from before ticket-service existed gets one too.
 5. A customer whose feedback is praise gets a thank you and no tracking ID. Everyone else gets the tracking ID, including while the submission is still `PENDING`.
 
 This happens during the submit request, so the customer may wait a few seconds. A failure never loses the feedback: the row stays `PENDING` and a job inside feedback-service (every `resolvex.triage.retry-every`, 30 s) tries again after 1, 2, 4... minutes, at most an hour apart, without giving up. With several instances this job would need a lock.
@@ -342,7 +342,7 @@ Set in `backend/feedback-service/.env`:
 
 To run the whole flow, start tenant-service, org-service (8082), ai-service (8086), ticket-service (8084) with the services it needs, and feedback-service (8083), then the customer app.
 
-Not built yet: trying again when a ticket could not be made, and tracking lookup by tracking ID (the customer app's tracking screens show sample data).
+Not built yet: tracking lookup by tracking ID (the customer app's tracking screens show sample data).
 
 ## ticket-service (tickets for staff)
 

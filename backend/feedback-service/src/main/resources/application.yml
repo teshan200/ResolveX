@@ -46,7 +46,7 @@ resolvex:
     ticket-service-url: ${TICKET_SERVICE_URL:http://localhost:8084}
     # Shown to org-service, ai-service and ticket-service. While it is empty, submissions are saved but stay unclassified.
     internal-api-key: ${INTERNAL_API_KEY:}
-    # How often to look for submissions still waiting to be classified.
+    # How often to look for submissions still waiting to be classified, and complaints still without a ticket.
     retry-every: 30s
   qr:
     # The web address a QR code opens: <base>/f/<public code>. It is the customer web app.
