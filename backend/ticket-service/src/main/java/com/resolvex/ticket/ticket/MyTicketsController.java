@@ -1,7 +1,11 @@
 package com.resolvex.ticket.ticket;
 
+import jakarta.validation.Valid;
+
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -14,8 +18,11 @@ class MyTicketsController {
 
 	private final MyTicketsService service;
 
-	MyTicketsController(MyTicketsService service) {
+	private final TicketWorkService work;
+
+	MyTicketsController(MyTicketsService service, TicketWorkService work) {
 		this.service = service;
+		this.work = work;
 	}
 
 	@GetMapping
@@ -27,6 +34,27 @@ class MyTicketsController {
 	MyTickets.Detail open(TicketAuthenticationToken caller, @PathVariable String trackingCode) {
 		return this.service.open(caller.getPrincipal().tenantId(), caller.getCredentials().getTokenValue(),
 				trackingCode);
+	}
+
+	/** Every change answers the ticket as it stands afterwards. 409 when it can no longer be made. */
+	@PostMapping("/{trackingCode}/claim")
+	MyTickets.Detail claim(TicketAuthenticationToken caller, @PathVariable String trackingCode) {
+		return this.work.claim(caller.getPrincipal().tenantId(), caller.getCredentials().getTokenValue(),
+				trackingCode);
+	}
+
+	@PostMapping("/{trackingCode}/progress")
+	MyTickets.Detail progress(TicketAuthenticationToken caller, @PathVariable String trackingCode,
+			@Valid @RequestBody MyTicketRequests.Progress body) {
+		return this.work.progress(caller.getPrincipal().tenantId(), caller.getCredentials().getTokenValue(),
+				trackingCode, body);
+	}
+
+	@PostMapping("/{trackingCode}/resolve")
+	MyTickets.Detail resolve(TicketAuthenticationToken caller, @PathVariable String trackingCode,
+			@Valid @RequestBody MyTicketRequests.Resolution body) {
+		return this.work.resolve(caller.getPrincipal().tenantId(), caller.getCredentials().getTokenValue(),
+				trackingCode, body);
 	}
 
 }

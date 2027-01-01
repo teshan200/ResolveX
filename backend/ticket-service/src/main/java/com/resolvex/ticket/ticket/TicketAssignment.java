@@ -83,6 +83,16 @@ public class TicketAssignment {
 		this.nextTryAt = null;
 	}
 
+	public void claim(Instant now) {
+		this.claimedAt = now;
+	}
+
+	/** It is no longer with them. */
+	public void end(EndReason reason, Instant now) {
+		this.endedAt = now;
+		this.endReason = reason;
+	}
+
 	public UUID getId() {
 		return this.id;
 	}

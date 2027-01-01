@@ -89,6 +89,15 @@ public class Ticket {
 		this.createdAt = now;
 	}
 
+	public void moveTo(TicketStatus next) {
+		this.status = next;
+	}
+
+	public void resolve(Instant now) {
+		this.status = TicketStatus.RESOLVED;
+		this.resolvedAt = now;
+	}
+
 	/** Where the customer was. {@code servicePoint} may be null. */
 	public record Place(UUID branchId, String branchName, String servicePoint) {
 	}

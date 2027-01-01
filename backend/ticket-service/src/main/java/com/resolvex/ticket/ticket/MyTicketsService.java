@@ -58,7 +58,11 @@ class MyTicketsService {
 	}
 
 	MyTickets.Detail open(UUID tenantId, String accessToken, String trackingCode) {
-		UUID me = this.org.me(accessToken).id();
+		return detail(tenantId, this.org.me(accessToken).id(), trackingCode);
+	}
+
+	/** How one ticket stands for an employee. 404 when it was never theirs. */
+	MyTickets.Detail detail(UUID tenantId, UUID me, String trackingCode) {
 		List<TicketAssignment> everyone = this.assignments
 			.findByTrackingCodeAndTenantIdOrderByAssignedAt(trackingCode, tenantId);
 		TicketAssignment mine = null;
