@@ -19,6 +19,15 @@ public interface TriageEngine {
 	 */
 	Choice chooseSupervisor(String text, String accusedDesignation, List<String> candidates);
 
+	/**
+	 * Picks who should take over a complaint that was not dealt with in time, when the next level up has several
+	 * designations.
+	 *
+	 * @param candidates two or more designations of one level
+	 * @throws TriageUnavailableException when no reading could be made
+	 */
+	Choice chooseNext(String text, String fromDesignation, List<String> candidates);
+
 	/** One of the candidates, with how sure the engine is from 0 to 1. */
 	record Choice(String designation, double confidence) {
 	}

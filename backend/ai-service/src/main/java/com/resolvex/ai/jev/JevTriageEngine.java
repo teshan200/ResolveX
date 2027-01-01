@@ -142,11 +142,22 @@ public class JevTriageEngine implements TriageEngine {
 
 	@Override
 	public Choice chooseSupervisor(String text, String accusedDesignation, List<String> candidates) {
+		return choose(text, "It is a complaint about a staff member whose role is " + accusedDesignation
+				+ ". Which of these roles most directly supervises that person?", candidates);
+	}
+
+	@Override
+	public Choice chooseNext(String text, String fromDesignation, List<String> candidates) {
+		return choose(text, "It was given to a staff member whose role is " + fromDesignation
+				+ ", who did not deal with it in time. Which of these more senior roles should deal with it now? "
+				+ "Choose the one that leads the area the problem is in.", candidates);
+	}
+
+	private Choice choose(String text, String instruction, List<String> candidates) {
 		Map<String, String> options = new LinkedHashMap<>();
 		candidates.forEach((name) -> options.put(name, name));
 		ChoiceQuestion question = ChoiceQuestion.builder()
-			.text(CONTEXT + "It is a complaint about a staff member whose role is " + accusedDesignation
-					+ ". Which of these roles most directly supervises that person?")
+			.text(CONTEXT + instruction)
 			.options(options)
 			.build();
 

@@ -427,6 +427,30 @@ When the person complained about has a role the branch does not have, no listed 
 
 Priority is `CRITICAL`, `HIGH`, `MEDIUM` or `NORMAL`, the same names sla-service uses.
 
+`POST /internal/v1/escalation` chooses the role a complaint moves up to when it was not dealt with in time. It needs the same key.
+
+```json
+{
+  "text": "The table was dirty.",
+  "fromDesignation": "Cleaner / Housekeeper",
+  "fromLevel": 1,
+  "levels": [
+    { "level": 1, "designations": ["Cleaner / Housekeeper"] },
+    { "level": 2, "designations": ["Head Waiter", "Cleaning Supervisor"] },
+    { "level": 4, "designations": ["Branch Manager"] }
+  ]
+}
+```
+
+```json
+{ "designation": "Cleaning Supervisor", "level": 2, "confidence": 0.8 }
+```
+
+- `levels` is the branch's routing hierarchy from org-service. The complaint goes to the next level listed, one level at a time.
+- The model is asked only when that level has several designations. Even an unsure answer never skips a level.
+- At the top `designation` and `level` are `null`. The Tenant Admin is never chosen.
+- Answers `400`, `401` and `503` as above.
+
 `./mvnw test` never calls Jev. To try made-up sample sentences against the real service with your key:
 
 ```bash

@@ -42,6 +42,28 @@ public class FakeTriageEngine implements TriageEngine {
 		return this.supervisor;
 	}
 
+	private Choice next;
+
+	private final List<List<String>> nextCandidates = new ArrayList<>();
+
+	public void willChooseNext(String designation, double confidence) {
+		this.next = new Choice(designation, confidence);
+		this.unavailable = false;
+	}
+
+	public List<List<String>> nextCandidates() {
+		return this.nextCandidates;
+	}
+
+	@Override
+	public Choice chooseNext(String text, String fromDesignation, List<String> candidates) {
+		this.nextCandidates.add(candidates);
+		if (this.unavailable) {
+			throw new TriageUnavailableException("The fake engine was told to fail");
+		}
+		return this.next;
+	}
+
 	public List<TriageRequest> requests() {
 		return this.requests;
 	}

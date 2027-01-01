@@ -45,6 +45,14 @@ class JevTriageEngineTests {
 		};
 	}
 
+	/** Answers only the question about the role, the one thing asked when a complaint moves up. */
+	private DecisionModel choosing(String role) {
+		return (prompt) -> {
+			this.asked = prompt;
+			return DecisionResponse.builder(prompt).answers(Map.of("owner", choice(role, 0.9))).build();
+		};
+	}
+
 	private static ChoiceAnswer choice(String value, double confidence) {
 		return ChoiceAnswer.builder().value(value).confidence(confidence).build();
 	}
@@ -95,6 +103,21 @@ class JevTriageEngineTests {
 		JevTriageEngine engine = new JevTriageEngine(answering("COMPLAINT", "Bartender", "NOBODY"));
 
 		assertThatThrownBy(() -> engine.assess(REQUEST)).isInstanceOf(TriageUnavailableException.class);
+	}
+
+	@Test
+	void choosesTheNextRoleFromTheCandidatesOnly() {
+		List<String> candidates = List.of("Head Waiter", "Cleaning Supervisor");
+
+		var choice = new JevTriageEngine(choosing("Cleaning Supervisor")).chooseNext("The table was dirty",
+				"Cleaner", candidates);
+
+		assertThat(choice.designation()).isEqualTo("Cleaning Supervisor");
+		assertThat(choice.confidence()).isEqualTo(0.9);
+		assertThat(offered("owner")).containsExactlyElementsOf(candidates);
+		JevTriageEngine wrong = new JevTriageEngine(choosing("Bartender"));
+		assertThatThrownBy(() -> wrong.chooseNext("The table was dirty", "Cleaner", candidates))
+			.isInstanceOf(TriageUnavailableException.class);
 	}
 
 	@Test
