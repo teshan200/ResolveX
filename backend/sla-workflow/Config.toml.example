@@ -6,6 +6,9 @@ port = 8088
 # While it is empty, every internal call is refused.
 internalApiKey = ""
 
+# Where ticket-service runs. It is asked to escalate a ticket when a deadline has passed.
+ticketServiceUrl = "http://localhost:8084"
+
 # Temporal keeps the timers. Start it first: temporal server start-dev --db-filename temporal.db
 [ballerina.workflow]
 mode = "LOCAL"

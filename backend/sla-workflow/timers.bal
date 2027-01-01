@@ -32,6 +32,9 @@ type Timers record {|
     boolean claimDone = false;
     // The time to resolve it has passed.
     boolean resolveDone = false;
+    // Set while an escalation has to be tried again, with how often it was tried.
+    time:Utc? retryAt = ();
+    int tries = 0;
 |};
 
 type NextDeadline record {|
@@ -69,6 +72,8 @@ isolated function withoutDeadline(Timers timers, Deadline deadline) returns Time
     Timers result = timers.clone();
     result.claimDone = true;
     result.resolveDone = result.resolveDone || deadline == RESOLVE;
+    result.retryAt = ();
+    result.tries = 0;
     return result;
 }
 
@@ -77,8 +82,31 @@ isolated function nextDeadline(Timers timers) returns NextDeadline? {
     if timers.resolveDone {
         return ();
     }
-    return timers.claimDone ? {deadline: RESOLVE, dueAt: timers.resolveDueAt}
-        : {deadline: CLAIM, dueAt: timers.claimDueAt};
+    return timers.claimDone ? {deadline: RESOLVE, dueAt: timers.retryAt ?: timers.resolveDueAt}
+        : {deadline: CLAIM, dueAt: timers.retryAt ?: timers.claimDueAt};
+}
+
+// The timers after ticket-service was told about a deadline that passed.
+isolated function afterOutcome(Timers timers, Deadline missed, Outcome|error outcome, time:Utc now,
+        decimal firstRetrySeconds) returns Timers {
+    if outcome is error || outcome == NOBODY_AVAILABLE {
+        Timers result = timers.clone();
+        result.retryAt = time:utcAddSeconds(now, retryDelay(timers.tries, firstRetrySeconds));
+        result.tries += 1;
+        return result;
+    }
+    // After an escalation, or when there is no level above, neither deadline of this employee matters any more.
+    return withoutDeadline(timers, outcome == NOT_NEEDED ? missed : RESOLVE);
+}
+
+const decimal LONGEST_RETRY_SECONDS = 900;
+
+isolated function retryDelay(int tries, decimal firstRetrySeconds) returns decimal {
+    decimal delay = firstRetrySeconds;
+    foreach int i in 0 ..< tries {
+        delay = decimal:min(delay * 2, LONGEST_RETRY_SECONDS);
+    }
+    return delay;
 }
 
 // In whole seconds, rounded up, so a deadline is never reported too early.

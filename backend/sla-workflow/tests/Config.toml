@@ -1,5 +1,7 @@
 port = 18088
 internalApiKey = "made-up-key-for-tests"
+ticketServiceUrl = "http://localhost:18084"
+firstRetrySeconds = 1.0
 
 # The tests need no Temporal server.
 [ballerina.workflow]

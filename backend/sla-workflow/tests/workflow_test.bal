@@ -6,9 +6,9 @@ import ballerina/time;
 const TENANT = "33333333-3333-3333-3333-333333333333";
 
 @test:Config
-function bothDeadlinesPassWhenNobodyReacts() returns error? {
+function aTicketNobodyClaimsIsEscalatedOnce() returns error? {
     check send("RX-AAAAAAAA", ASSIGNED, FIRST, 1, 2);
-    assertMissed("RX-AAAAAAAA", 4, [FIRST, CLAIM], [FIRST, RESOLVE]);
+    assertMissed("RX-AAAAAAAA", 4, [FIRST, CLAIM]);
 }
 
 @test:Config
@@ -38,6 +38,28 @@ function anEventThatArrivesTwiceIsAccepted() returns error? {
 @test:Config
 function theEndOfAnUnknownTicketIsAccepted() returns error? {
     check send("RX-EEEEEEEE", ENDED, FIRST, 2, 3);
+}
+
+@test:Config
+function itIsTriedAgainWhenNobodyIsAvailableOrTicketServiceFails() returns error? {
+    answer("RX-GGGGGGGG", "NOBODY_AVAILABLE", "ERROR");
+    check send("RX-GGGGGGGG", ASSIGNED, FIRST, 1, 60);
+    // Tried at once, after 1 second and after 2 more.
+    assertMissed("RX-GGGGGGGG", 7, [FIRST, CLAIM], [FIRST, CLAIM], [FIRST, CLAIM]);
+}
+
+@test:Config
+function atTheTopBothDeadlinesAreOver() returns error? {
+    answer("RX-HHHHHHHH", "AT_THE_TOP");
+    check send("RX-HHHHHHHH", ASSIGNED, FIRST, 1, 2);
+    assertMissed("RX-HHHHHHHH", 4, [FIRST, CLAIM]);
+}
+
+@test:Config
+function aClaimThatTicketServiceKnowsFirstLeavesTheResolveDeadline() returns error? {
+    answer("RX-JJJJJJJJ", "NOT_NEEDED");
+    check send("RX-JJJJJJJJ", ASSIGNED, FIRST, 1, 2);
+    assertMissed("RX-JJJJJJJJ", 4, [FIRST, CLAIM], [FIRST, RESOLVE]);
 }
 
 @test:Config
@@ -83,10 +105,34 @@ function assertMissed(string trackingCode, decimal afterSeconds, [string, Deadli
 
 isolated [string, string, Deadline][] reported = [];
 
-@test:Mock {functionName: "logDeadline"}
-isolated function recordDeadline(string trackingCode, string assignmentId, Deadline missed) {
+// What ticket-service answers for a ticket, one after the other. After that, and for other tickets: ESCALATED.
+isolated map<string[]> answers = {};
+
+isolated function answer(string trackingCode, string... outcomes) {
     lock {
-        reported.push([trackingCode, assignmentId, missed]);
+        answers[trackingCode] = outcomes.clone();
+    }
+}
+
+// Stands in for ticket-service.
+service /internal/v1 on new http:Listener(18084) {
+    isolated resource function post tenants/[string tenantId]/tickets/[string trackingCode]/deadline\-passed(
+            @http:Header {name: INTERNAL_KEY_HEADER} string key,
+            record {|string assignmentId; Deadline missed;|} body) returns json|http:ServiceUnavailable {
+        if key != TEST_KEY || tenantId != TENANT {
+            return http:SERVICE_UNAVAILABLE;
+        }
+        lock {
+            reported.push([trackingCode, body.assignmentId, body.missed]);
+        }
+        string outcome = "ESCALATED";
+        lock {
+            string[] left = answers[trackingCode] ?: [];
+            if left.length() > 0 {
+                outcome = left.shift();
+            }
+        }
+        return outcome == "ERROR" ? http:SERVICE_UNAVAILABLE : {outcome, assignmentId: body.assignmentId};
     }
 }
 

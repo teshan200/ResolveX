@@ -66,6 +66,39 @@ function aDeadlineIsNeverReportedTooEarly() returns error? {
     test:assertEquals(secondsUntil(due, check time:utcFromString("2027-01-01T10:16:00Z")), 0d);
 }
 
+@test:Config
+function anEscalatedTicketHasNoDeadlineLeft() returns error? {
+    Timers timers = check timersAfter(event(ASSIGNED));
+    test:assertEquals(nextDeadline(afterOutcome(timers, CLAIM, ESCALATED, timers.claimDueAt, 60)), ());
+    test:assertEquals(nextDeadline(afterOutcome(timers, CLAIM, AT_THE_TOP, timers.claimDueAt, 60)), ());
+}
+
+@test:Config
+function aTicketClaimedAtTheLastMomentKeepsTheResolveDeadline() returns error? {
+    Timers timers = check timersAfter(event(ASSIGNED));
+    test:assertEquals(nextDeadline(afterOutcome(timers, CLAIM, NOT_NEEDED, timers.claimDueAt, 60)),
+            {deadline: RESOLVE, dueAt: timers.resolveDueAt});
+}
+
+@test:Config
+function anEscalationThatFailedIsTriedAgain() returns error? {
+    Timers timers = check timersAfter(event(ASSIGNED));
+    time:Utc now = timers.claimDueAt;
+    Timers once = afterOutcome(timers, CLAIM, NOBODY_AVAILABLE, now, 60);
+    test:assertEquals(nextDeadline(once), {deadline: CLAIM, dueAt: time:utcAddSeconds(now, 60)});
+    Timers twice = afterOutcome(once, CLAIM, error("down"), now, 60);
+    test:assertEquals(nextDeadline(twice), {deadline: CLAIM, dueAt: time:utcAddSeconds(now, 120)});
+    // Claimed while it was waiting.
+    Timers? claimed = check afterEvent(twice, event(CLAIMED));
+    test:assertEquals(claimed is Timers ? nextDeadline(claimed) : (), {deadline: RESOLVE, dueAt: timers.resolveDueAt});
+}
+
+@test:Config
+function theWaitBetweenTriesHasALimit() {
+    test:assertEquals(from int tries in 0 ... 5
+        select retryDelay(tries, 60), [60d, 120d, 240d, 480d, 900d, 900d]);
+}
+
 isolated function event(SlaEventKind kind, string assignmentId = FIRST) returns SlaEvent => {
     kind,
     assignmentId,

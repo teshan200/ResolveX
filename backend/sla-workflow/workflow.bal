@@ -10,6 +10,8 @@ const decimal STAY_SECONDS = 600;
 type WatchedTicket record {|
     string tenantId;
     string trackingCode;
+    // Kept with the workflow, so a changed setting does not disturb the ones that are running.
+    decimal retryAfter = firstRetrySeconds;
 |};
 
 # Runs the SLA timers of one ticket, for every employee who has it. Its id is the tracking code of the ticket.
@@ -30,7 +32,7 @@ function watchTicket(workflow:Context ctx, WatchedTicket ticket, record {|future
         NextDeadline? next = timers is Timers ? nextDeadline(timers) : ();
         SlaEvent? event = ();
         if timers is Timers && next is () {
-            // Both deadlines have passed. The employee still has the ticket, so only an event can change something.
+            // No deadline is left for this employee, so only an event can change something.
             [SlaEvent] received = check ctx->await([events.change]);
             event = received[0];
         } else {
@@ -59,28 +61,32 @@ function watchTicket(workflow:Context ctx, WatchedTicket ticket, record {|future
         if timers is () || next is () {
             return;
         }
-        () _ = check ctx->callActivity(deadlinePassed, {
-            "trackingCode": ticket.trackingCode,
+        Outcome|error outcome = ctx->callActivity(deadlinePassed, {
+            "ticket": ticket,
             "assignmentId": timers.assignmentId,
             "missed": next.deadline
         });
-        timers = withoutDeadline(timers, next.deadline);
+        timers = afterOutcome(timers, next.deadline, outcome, ctx.currentTime(), ticket.retryAfter);
     }
 }
 
-# Called when an employee did not claim or resolve a ticket in time.
+# Called when an employee did not claim or resolve a ticket in time. ticket-service then gives it to someone at a
+# higher level.
 #
-# + trackingCode - The ticket
+# + ticket - The ticket
 # + assignmentId - The turn of the employee who has it
 # + missed - The deadline that passed
-# + return - An error when it has to be tried again
+# + return - What was done, or an error when it has to be tried again
 @workflow:Activity
-isolated function deadlinePassed(string trackingCode, string assignmentId, Deadline missed) returns error? {
-    logDeadline(trackingCode, assignmentId, missed);
-}
-
-isolated function logDeadline(string trackingCode, string assignmentId, Deadline missed) {
-    log:printInfo("A deadline passed", trackingCode = trackingCode, assignmentId = assignmentId, missed = missed);
+isolated function deadlinePassed(WatchedTicket ticket, string assignmentId, Deadline missed) returns Outcome|error {
+    Outcome|error outcome = askToEscalate(ticket, assignmentId, missed);
+    if outcome is error {
+        log:printWarn("A deadline passed, but ticket-service could not escalate. It is tried again.",
+                trackingCode = ticket.trackingCode, missed = missed, reason = outcome.message());
+    } else {
+        log:printInfo("A deadline passed", trackingCode = ticket.trackingCode, missed = missed, outcome = outcome);
+    }
+    return outcome;
 }
 
 # Hands an event to the workflow of the ticket, and starts the workflow when there is none.
