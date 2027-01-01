@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withResourceNotFound;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+
+import com.resolvex.ticket.common.ApiException;
 
 class OrgServiceClientTests {
 
@@ -39,6 +42,30 @@ class OrgServiceClientTests {
 		assertThat(this.client.available(TENANT, BRANCH, "Waiter / Waitress & Host"))
 			.containsExactly(new Person(nimal, "Nimal"));
 		this.server.verify();
+	}
+
+	@Test
+	void findsTheEmployeeWithTheirOwnToken() {
+		UUID nimal = UUID.randomUUID();
+		this.server.expect(requestTo("http://org/api/v1/my-profile"))
+			.andExpect(header("Authorization", "Bearer their-token"))
+			.andRespond(withSuccess("{\"id\":\"%s\",\"fullName\":\"Nimal\",\"level\":1}".formatted(nimal),
+					MediaType.APPLICATION_JSON));
+
+		assertThat(this.client.me("their-token")).isEqualTo(new Person(nimal, "Nimal"));
+	}
+
+	@Test
+	void noEmployeeRecordIs404AndAnythingElseIs503() {
+		this.server.expect(requestTo("http://org/api/v1/my-profile")).andRespond(withResourceNotFound());
+		this.server.expect(requestTo("http://org/api/v1/my-profile")).andRespond(withServerError());
+		this.server.expect(requestTo("http://org/api/v1/my-profile"))
+			.andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+
+		for (int status : new int[] { 404, 503, 503 }) {
+			assertThatThrownBy(() -> this.client.me("t")).isInstanceOfSatisfying(ApiException.class,
+					(ex) -> assertThat(ex.status()).isEqualTo(status));
+		}
 	}
 
 	@Test

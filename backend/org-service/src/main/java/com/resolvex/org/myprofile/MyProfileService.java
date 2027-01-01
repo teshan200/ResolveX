@@ -1,6 +1,7 @@
 package com.resolvex.org.myprofile;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 
@@ -38,7 +39,8 @@ class MyProfileService {
 			.stream()
 			.filter((candidate) -> candidate.getId().equals(employee.getDesignationId()))
 			.findFirst();
-		return new MyProfile(employee.getFullName(), designation.map(Designation::getName).orElse(null),
+		return new MyProfile(employee.getId(), employee.getFullName(),
+				designation.map(Designation::getName).orElse(null),
 				designation.map(Designation::getLevelNumber).orElse(null),
 				this.branches.findByIdAndTenantId(employee.getBranchId(), caller.tenantId())
 					.map(Branch::getName)
@@ -46,7 +48,7 @@ class MyProfileService {
 	}
 
 	/** {@code designation} and {@code level} are null when none is set or it is not in the hierarchy. */
-	record MyProfile(String fullName, String designation, Integer level, String branchName) {
+	record MyProfile(UUID id, String fullName, String designation, Integer level, String branchName) {
 	}
 
 }

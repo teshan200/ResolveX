@@ -23,7 +23,7 @@ public class TicketAuthenticationToken extends AbstractAuthenticationToken {
 	}
 
 	@Override
-	public Object getCredentials() {
+	public Jwt getCredentials() {
 		return this.jwt;
 	}
 

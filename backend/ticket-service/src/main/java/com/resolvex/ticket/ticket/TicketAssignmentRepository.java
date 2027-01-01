@@ -20,6 +20,14 @@ public interface TicketAssignmentRepository extends JpaRepository<TicketAssignme
 	/** Everyone who has had the ticket, first to last. */
 	List<TicketAssignment> findByTrackingCodeAndTenantIdOrderByAssignedAt(String trackingCode, UUID tenantId);
 
+	/** What an employee has now. */
+	List<TicketAssignment> findByTenantIdAndEmployeeIdAndEndedAtIsNullOrderByAssignedAtDesc(UUID tenantId,
+			UUID employeeId);
+
+	/** What an employee had before, resolved by them or escalated to someone else. */
+	List<TicketAssignment> findTop50ByTenantIdAndEmployeeIdAndEndedAtIsNotNullOrderByEndedAtDesc(UUID tenantId,
+			UUID employeeId);
+
 	/** Tickets of any company that are due another look for an employee. */
 	List<TicketAssignment> findTop50ByNextTryAtLessThanEqualOrderByNextTryAt(Instant now);
 

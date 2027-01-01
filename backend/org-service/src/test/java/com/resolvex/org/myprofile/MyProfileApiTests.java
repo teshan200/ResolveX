@@ -88,11 +88,13 @@ class MyProfileApiTests {
 				"0112345678", "b@spicegarden.lk", BranchStatus.ACTIVE, Instant.now()));
 		Designation waiter = this.designations
 			.saveAndFlush(new Designation(UUID.randomUUID(), TENANT, "Waiter", null, 0, Instant.now()));
-		this.employees.saveAndFlush(new Employee(UUID.randomUUID(), TENANT, branch.getId(), "Nimal Perera", EMAIL,
+		UUID employeeId = UUID.randomUUID();
+		this.employees.saveAndFlush(new Employee(employeeId, TENANT, branch.getId(), "Nimal Perera", EMAIL,
 				waiter.getId(), false, EmployeeStatus.ACTIVE, Instant.now()));
 		callerIs("STAFF", TENANT);
 
 		read().andExpect(status().isOk())
+			.andExpect(jsonPath("$.id").value(employeeId.toString()))
 			.andExpect(jsonPath("$.fullName").value("Nimal Perera"))
 			.andExpect(jsonPath("$.designation").value("Waiter"))
 			.andExpect(jsonPath("$.level").isEmpty())
