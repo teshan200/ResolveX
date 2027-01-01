@@ -9,6 +9,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -63,6 +64,24 @@ class TriageClientsTests {
 		assertEquals(Sentiment.COMPLAINT, result.sentiment());
 		assertEquals(Priority.HIGH, result.priority());
 		assertEquals("Cashier", result.assignedDesignation());
+		this.server.verify();
+	}
+
+	@Test
+	void sendsAComplaintToTicketService() {
+		UUID tenant = UUID.randomUUID();
+		this.server.expect(requestTo("http://other/internal/v1/tenants/" + tenant + "/tickets"))
+			.andExpect(header("X-Internal-Key", "the-key"))
+			.andExpect(jsonPath("$.trackingCode").value("RX-7K4M9Q2X"))
+			.andExpect(jsonPath("$.priority").value("HIGH"))
+			.andExpect(jsonPath("$.againstBranchManager").value(false))
+			.andExpect(jsonPath("$.submittedAt").value("2027-01-01T09:59:00Z"))
+			.andRespond(withSuccess("{\"trackingCode\":\"RX-7K4M9Q2X\"}", MediaType.APPLICATION_JSON));
+
+		new TicketServiceClient(this.client, "the-key").create(tenant,
+				new NewTicket("RX-7K4M9Q2X", UUID.randomUUID(), "Colombo", "Table 7", "Wrong bill", Priority.HIGH,
+						"Cashier", 1, null, false, false, 0.9, Instant.parse("2027-01-01T09:59:00Z")));
+
 		this.server.verify();
 	}
 

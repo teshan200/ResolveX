@@ -2,10 +2,14 @@ package com.resolvex.feedback.triage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -32,6 +36,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.ResourceAccessException;
 
 import jakarta.persistence.EntityManager;
 
@@ -45,7 +50,7 @@ import com.resolvex.feedback.qr.QrCodeRepository;
 import com.resolvex.feedback.submission.Submission;
 import com.resolvex.feedback.submission.SubmissionRepository;
 
-/** Submitting a form with triage on: the real request path and database, with both other services faked. */
+/** Submitting a form with triage on: the real request path and database, with the other services faked. */
 @SpringBootTest(properties = "resolvex.triage.internal-api-key=test-key")
 @AutoConfigureMockMvc
 @Transactional
@@ -105,6 +110,9 @@ class TriageSubmissionTests {
 
 	@MockitoBean
 	private AiTriageClient ai;
+
+	@MockitoBean
+	private TicketServiceClient tickets;
 
 	private QrCode qr;
 
@@ -227,6 +235,54 @@ class TriageSubmissionTests {
 		Submission submission = submit(ANSWERS);
 
 		assertEquals(Sentiment.PRAISE, triageOf(submission).getSentiment());
+	}
+
+	@Test
+	void aComplaintGetsATicketWithTheSameTrackingCode() throws Exception {
+		when(this.ai.classify(anyString(), anyList())).thenReturn(new TriageResult(Sentiment.COMPLAINT,
+				"Branch Manager", 2, "Waiter / Waitress", false, Priority.HIGH, 0.8, true));
+
+		Submission submission = submit(ANSWERS);
+
+		// No contact details: the customer's name and address stay here.
+		verify(this.tickets, times(1)).create(this.tenant,
+				new NewTicket(submission.getTrackingCode(), this.branch, "Colombo", "Door",
+						"How was your visit?: 2 out of 5 stars\nTell us more: The waiter was rude", Priority.HIGH,
+						"Branch Manager", 2, "Waiter / Waitress", false, true, 0.8, submission.getSubmittedAt()));
+		assertNotNull(this.assignments.findById(submission.getId()).orElseThrow().getTicketCreatedAt());
+	}
+
+	@Test
+	void aComplaintWithoutWordsGetsATicketAsWell() throws Exception {
+		submit("""
+				[{"questionId":"q3","type":"contact","value":{"name":"Nimal","contact":"nimal@example.com"}}]""");
+
+		ArgumentCaptor<NewTicket> sent = ArgumentCaptor.forClass(NewTicket.class);
+		verify(this.tickets).create(eq(this.tenant), sent.capture());
+		assertEquals("", sent.getValue().description());
+		assertEquals("Branch Manager", sent.getValue().designation());
+	}
+
+	@Test
+	void praiseAndUnclassifiedFeedbackGetNoTicket() throws Exception {
+		when(this.ai.classify(anyString(), anyList()))
+			.thenReturn(new TriageResult(Sentiment.PRAISE, null, null, null, false, null, 0.9, false))
+			.thenThrow(new TriageUnavailableException("down"));
+
+		submit(ANSWERS);
+		submit(ANSWERS);
+
+		verify(this.tickets, never()).create(any(), any());
+	}
+
+	@Test
+	void aTicketThatCannotBeCreatedNeverReachesTheCustomer() throws Exception {
+		doThrow(new ResourceAccessException("down")).when(this.tickets).create(any(), any());
+
+		Submission submission = submit("[{\"questionId\":\"q1\",\"type\":\"rating\",\"value\":2}]");
+
+		assertEquals(TriageStatus.DONE, triageOf(submission).getStatus());
+		assertNull(this.assignments.findById(submission.getId()).orElseThrow().getTicketCreatedAt());
 	}
 
 	/** Moves a waiting row's turn into the past, as if the time had gone by. */

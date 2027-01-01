@@ -20,7 +20,7 @@ import com.resolvex.feedback.submission.SubmissionRepository;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Classifies a saved submission and, for a complaint, records who gets it. It never fails the caller: whatever goes
+ * Classifies a saved submission and, for a complaint, records who gets it and has its ticket made. It never fails the caller: whatever goes
  * wrong, the submission is already saved and its row stays PENDING.
  *
  * <p>
@@ -51,6 +51,8 @@ public class TriageService {
 
 	private final AiTriageClient ai;
 
+	private final ComplaintTicketService tickets;
+
 	private final TriageProperties properties;
 
 	private final TransactionTemplate transaction;
@@ -62,7 +64,8 @@ public class TriageService {
 	public TriageService(SubmissionRepository submissions, SubmissionAnswerRepository answers,
 			FormVersionRepository versions, SubmissionTriageRepository triages,
 			SubmissionAssignmentRepository assignments, RoutingClient routing, AiTriageClient ai,
-			TriageProperties properties, PlatformTransactionManager transactionManager, JsonMapper json, Clock clock) {
+			ComplaintTicketService tickets, TriageProperties properties,
+			PlatformTransactionManager transactionManager, JsonMapper json, Clock clock) {
 		this.submissions = submissions;
 		this.answers = answers;
 		this.versions = versions;
@@ -70,6 +73,7 @@ public class TriageService {
 		this.assignments = assignments;
 		this.routing = routing;
 		this.ai = ai;
+		this.tickets = tickets;
 		this.properties = properties;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.json = json;
@@ -99,7 +103,9 @@ public class TriageService {
 			// Only the kind of failure is logged, never what the customer wrote.
 			log.warn("Triage of submission {} did not work: {}", submissionId, ex.getMessage());
 			postpone(submissionId);
+			return;
 		}
+		this.tickets.create(submissionId);
 	}
 
 	/** Tries again the submissions whose turn has come. */

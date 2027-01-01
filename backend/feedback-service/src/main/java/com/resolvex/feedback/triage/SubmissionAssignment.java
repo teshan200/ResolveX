@@ -38,6 +38,9 @@ public class SubmissionAssignment {
 	@Column(name = "assigned_at", nullable = false, updatable = false)
 	private Instant assignedAt;
 
+	@Column(name = "ticket_created_at")
+	private Instant ticketCreatedAt;
+
 	protected SubmissionAssignment() {
 	}
 
@@ -51,6 +54,11 @@ public class SubmissionAssignment {
 		this.accusedDesignation = accusedDesignation;
 		this.againstBranchManager = againstBranchManager;
 		this.assignedAt = assignedAt;
+	}
+
+	/** ticket-service has the ticket now. */
+	public void ticketCreated(Instant now) {
+		this.ticketCreatedAt = now;
 	}
 
 	public UUID getSubmissionId() {
@@ -83,6 +91,11 @@ public class SubmissionAssignment {
 
 	public Instant getAssignedAt() {
 		return this.assignedAt;
+	}
+
+	/** Null while the complaint has no ticket yet. */
+	public Instant getTicketCreatedAt() {
+		return this.ticketCreatedAt;
 	}
 
 }

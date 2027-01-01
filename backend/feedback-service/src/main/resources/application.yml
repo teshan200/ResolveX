@@ -42,7 +42,9 @@ resolvex:
     base-url: ${ORG_SERVICE_URL:http://localhost:8082}
   triage:
     ai-service-url: ${AI_SERVICE_URL:http://localhost:8086}
-    # Shown to org-service and ai-service. While it is empty, submissions are saved but stay unclassified.
+    # Makes the tickets of complaints.
+    ticket-service-url: ${TICKET_SERVICE_URL:http://localhost:8084}
+    # Shown to org-service, ai-service and ticket-service. While it is empty, submissions are saved but stay unclassified.
     internal-api-key: ${INTERNAL_API_KEY:}
     # How often to look for submissions still waiting to be classified.
     retry-every: 30s
