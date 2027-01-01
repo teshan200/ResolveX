@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react';
 
-import { ticketsRepository } from '@/services/tickets';
-import type { TicketsRepository } from '@/services/tickets/repository';
+import { useTicketsRepository } from '@/hooks/use-tickets-repository';
 import type { TicketSummary } from '@/types/ticket';
 
 export type TicketStatusState = 'loading' | 'ready' | 'notFound' | 'error';
 
 /** Loads one ticket by id. */
-export function useTicket(id: string | undefined, repository: TicketsRepository = ticketsRepository) {
+export function useTicket(id: string | undefined) {
+  const repository = useTicketsRepository();
   const [state, setState] = useState<{ status: TicketStatusState; ticket: TicketSummary | null }>({
     status: 'loading',
     ticket: null,
   });
 
   useEffect(() => {
-    if (!id) {
+    if (!id || !repository) {
       return;
     }
     let cancelled = false;

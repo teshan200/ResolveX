@@ -38,7 +38,7 @@ export default function TicketDetailScreen() {
       <StatusBar style="dark" />
       <DetailAppBar
         title={ticket ? `Ticket ${ticket.ticketNumber}` : 'Ticket'}
-        subtitle={ticket ? `${ticket.branchName} · ${ticket.servicePoint}` : ''}
+        subtitle={ticket ? [ticket.branchName, ticket.servicePoint].filter(Boolean).join(' · ') : ''}
         onBack={goBack}
       />
       {status === 'ready' && ticket ? (
@@ -106,7 +106,9 @@ function TicketOverview({ ticket }: { ticket: TicketDetail }) {
             <AiConfidenceBadge confidence={ticket.aiConfidence} />
           )}
         </View>
-        {ticket.slaDetail && !isDone && <SlaCard state={ticket.sla.state} detail={ticket.slaDetail} />}
+        {ticket.slaDetail && ticket.sla && !isDone && (
+          <SlaCard state={ticket.sla.state} detail={ticket.slaDetail} />
+        )}
         <TicketInfoCard
           title={ticket.title}
           description={ticket.description}
@@ -127,7 +129,7 @@ function TicketOverview({ ticket }: { ticket: TicketDetail }) {
           }
         />
       )}
-      {isClaimed && ticket.sla.state !== 'breached' && (
+      {isClaimed && ticket.sla?.state !== 'breached' && (
         <ClaimedActionBar
           onUpdate={() =>
             router.push({ pathname: '/tickets/[id]/update-progress', params: { id: ticket.id } })
@@ -144,7 +146,7 @@ function TicketOverview({ ticket }: { ticket: TicketDetail }) {
 function TicketDetailContent({ ticket }: { ticket: TicketDetail }) {
   const isEscalated = ticket.status === 'escalated';
 
-  if (!isEscalated && ticket.slaDetail) {
+  if (!isEscalated) {
     return <TicketOverview ticket={ticket} />;
   }
 
@@ -156,19 +158,19 @@ function TicketDetailContent({ ticket }: { ticket: TicketDetail }) {
           <PriorityBadge priority={ticket.priority} />
         </View>
 
-        {isEscalated && ticket.escalation && <EscalationBanner escalation={ticket.escalation} />}
+        {ticket.escalation && <EscalationBanner escalation={ticket.escalation} />}
 
         <View style={styles.complaint}>
           <View style={styles.complaintTitleRow}>
             <Text style={styles.complaintTitle}>{ticket.title}</Text>
-            <SlaTimer state={ticket.sla.state} label={ticket.sla.label} />
+            {ticket.sla && <SlaTimer state={ticket.sla.state} label={ticket.sla.label} />}
           </View>
           {ticket.description !== '' && <Text style={styles.description}>{ticket.description}</Text>}
         </View>
 
         {ticket.timeline.length > 0 && <TicketTimeline events={ticket.timeline} />}
       </ScrollView>
-      {isEscalated && <LockedActionBar />}
+      <LockedActionBar />
     </>
   );
 }

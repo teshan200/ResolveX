@@ -21,7 +21,7 @@ export const QUICK_SNIPPETS = [
  */
 export function canUpdateProgress(ticket: TicketSummary): boolean {
   return (
-    (ticket.status === 'claimed' || ticket.status === 'inProgress') && ticket.sla.state !== 'breached'
+    (ticket.status === 'claimed' || ticket.status === 'inProgress') && ticket.sla?.state !== 'breached'
   );
 }
 

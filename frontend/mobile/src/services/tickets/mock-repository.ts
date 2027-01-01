@@ -13,7 +13,10 @@ const CURRENT_USER_LABEL = 'Dinesh K. (you)';
 const UPLOAD_STEPS = 5;
 const UPLOAD_STEP_MS = 300;
 
-const copy =(ticket: TicketSummary): TicketSummary => ({ ...ticket, sla: { ...ticket.sla } });
+const copy = (ticket: TicketSummary): TicketSummary => ({
+  ...ticket,
+  sla: ticket.sla && { ...ticket.sla },
+});
 
 /**
  * In-memory stand-in for the tickets API. A submitted progress update changes the ticket's

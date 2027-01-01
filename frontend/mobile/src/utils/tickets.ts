@@ -47,17 +47,22 @@ const STATUS_RANK: Record<TicketStatus, number> = {
 
 const OPEN_STATUSES: FilterableStatus[] = ['assigned', 'claimed', 'inProgress'];
 
+/** Still to be claimed or finished by the staff member. An escalated ticket is someone else's. */
+export function isOpenTicket(ticket: TicketSummary): boolean {
+  return OPEN_STATUSES.includes(ticket.status as FilterableStatus);
+}
+
 function matchesSla(ticket: TicketSummary, sla: TicketFilters['sla']): boolean {
   switch (sla) {
     case 'any':
       return true;
     // "SLA met" is styled as on track in the design, so it counts as on track here.
     case 'onTrack':
-      return ticket.sla.state === 'onTrack' || ticket.sla.state === 'met';
+      return ticket.sla?.state === 'onTrack' || ticket.sla?.state === 'met';
     case 'atRisk':
-      return ticket.sla.state === 'warning';
+      return ticket.sla?.state === 'warning';
     case 'breached':
-      return ticket.sla.state === 'breached';
+      return ticket.sla?.state === 'breached';
   }
 }
 
@@ -85,9 +90,12 @@ const byNewest = (a: TicketSummary, b: TicketSummary) =>
 const byPriority = (a: TicketSummary, b: TicketSummary) =>
   PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
 
+/** Tickets without a deadline come last. */
+const slaRank = ({ sla }: TicketSummary) => (sla ? SLA_RANK[sla.state] : SLA_RANK.met);
+
 /** Within the same SLA state, the older ticket is closer to its deadline. */
 const bySlaUrgency = (a: TicketSummary, b: TicketSummary) =>
-  SLA_RANK[a.sla.state] - SLA_RANK[b.sla.state] || -byNewest(a, b);
+  slaRank(a) - slaRank(b) || -byNewest(a, b);
 
 /** Returns a sorted copy. Ties fall back to the next most meaningful key. */
 export function sortTickets(tickets: readonly TicketSummary[], sort: TicketSort): TicketSummary[] {

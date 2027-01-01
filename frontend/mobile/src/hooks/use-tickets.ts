@@ -1,22 +1,29 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 
-import { ticketsRepository } from '@/services/tickets';
-import type { TicketsRepository } from '@/services/tickets/repository';
+import { useTicketsRepository } from '@/hooks/use-tickets-repository';
 import type { TicketSummary } from '@/types/ticket';
 
 export type TicketsStatus = 'loading' | 'ready' | 'error';
 
+/** A new ticket may have to be claimed within minutes, so the list does not wait for a tap. */
+const REFRESH_MS = 30000;
+
 /**
- * Loads the tickets listed on the Tickets screen. It refreshes whenever the screen regains focus
- * (for example after returning from "Update progress"), without showing the loading state again.
+ * Loads the staff member's tickets for the Home and Tickets screens. It refreshes whenever the
+ * screen regains focus (for example after returning from "Update progress") and regularly while it
+ * is open, without showing the loading state again.
  */
-export function useTickets(repository: TicketsRepository = ticketsRepository) {
+export function useTickets() {
+  const repository = useTicketsRepository();
   const [status, setStatus] = useState<TicketsStatus>('loading');
   const [tickets, setTickets] = useState<TicketSummary[]>([]);
 
   const fetchTickets = useCallback(
     async (isCancelled: () => boolean) => {
+      if (!repository) {
+        return;
+      }
       try {
         const result = await repository.listTickets();
         if (!isCancelled()) {
@@ -37,8 +44,10 @@ export function useTickets(repository: TicketsRepository = ticketsRepository) {
     useCallback(() => {
       let cancelled = false;
       void fetchTickets(() => cancelled);
+      const timer = setInterval(() => void fetchTickets(() => cancelled), REFRESH_MS);
       return () => {
         cancelled = true;
+        clearInterval(timer);
       };
     }, [fetchTickets]),
   );

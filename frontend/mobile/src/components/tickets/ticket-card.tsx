@@ -49,7 +49,7 @@ function getAction(ticket: TicketSummary): TicketAction | null {
   if (ticket.status === 'resolved' || ticket.status === 'closed') {
     return null;
   }
-  if (ticket.status === 'escalated' || ticket.sla.state === 'breached') {
+  if (ticket.status === 'escalated' || ticket.sla?.state === 'breached') {
     return VIEW_ONLY;
   }
   return ACTIONS[ticket.status] ?? null;
@@ -82,11 +82,13 @@ export function TicketCard({ ticket, onPress, actionHandlers }: TicketCardProps)
             <Text style={styles.ticketNumber}>{ticket.ticketNumber}</Text>
             <PriorityBadge priority={ticket.priority} />
           </View>
-          <SlaTimer state={ticket.sla.state} label={ticket.sla.label} />
+          {ticket.sla && <SlaTimer state={ticket.sla.state} label={ticket.sla.label} />}
         </View>
 
         <View style={styles.titleBlock}>
-          <Text style={styles.title}>{ticket.title}</Text>
+          <Text style={styles.title} numberOfLines={2}>
+            {ticket.title}
+          </Text>
           <View style={styles.location}>
             <Image
               source={require('@/assets/images/home/store.svg')}
@@ -94,13 +96,17 @@ export function TicketCard({ ticket, onPress, actionHandlers }: TicketCardProps)
               contentFit="contain"
             />
             <Text style={styles.locationText}>{ticket.branchName}</Text>
-            <Text style={styles.locationDot}>·</Text>
-            <Image
-              source={require('@/assets/images/home/utensils.svg')}
-              style={styles.locationIcon}
-              contentFit="contain"
-            />
-            <Text style={styles.locationText}>{ticket.servicePoint}</Text>
+            {ticket.servicePoint !== null && (
+              <>
+                <Text style={styles.locationDot}>·</Text>
+                <Image
+                  source={require('@/assets/images/home/utensils.svg')}
+                  style={styles.locationIcon}
+                  contentFit="contain"
+                />
+                <Text style={styles.locationText}>{ticket.servicePoint}</Text>
+              </>
+            )}
           </View>
         </View>
 

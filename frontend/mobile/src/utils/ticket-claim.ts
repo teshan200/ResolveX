@@ -34,7 +34,7 @@ export function createResolveSla(
 }
 
 export function canClaimTicket(ticket: TicketSummary): boolean {
-  return ticket.status === 'assigned' && ticket.sla.state !== 'breached';
+  return ticket.status === 'assigned' && ticket.sla?.state !== 'breached';
 }
 
 /**

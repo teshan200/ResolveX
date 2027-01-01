@@ -1,5 +1,5 @@
 import { createMockTicketsRepository } from './mock-repository';
 
-// The one tickets repository the app uses. Swap this for a repository backed by the real API
-// when it exists.
+// Only for changing a ticket, until those actions use the real API. Reading already does: see
+// hooks/use-tickets-repository.ts.
 export const ticketsRepository = createMockTicketsRepository();

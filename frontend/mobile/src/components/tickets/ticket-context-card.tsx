@@ -15,10 +15,10 @@ export function TicketContextCard({ ticket }: { ticket: TicketSummary }) {
             <Text style={styles.ticketNumber}>{ticket.ticketNumber}</Text>
             <PriorityBadge priority={ticket.priority} />
           </View>
-          <SlaTimer state={ticket.sla.state} label={ticket.sla.label} />
+          {ticket.sla && <SlaTimer state={ticket.sla.state} label={ticket.sla.label} />}
         </View>
-        <Text style={styles.title}>
-          {ticket.title} · {ticket.servicePoint}
+        <Text style={styles.title} numberOfLines={2}>
+          {[ticket.title, ticket.servicePoint].filter(Boolean).join(' · ')}
         </Text>
       </View>
     </View>

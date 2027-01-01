@@ -70,7 +70,7 @@ export default function TicketsScreen() {
             <EmptyToolbar tickets={tickets} onSortPress={() => openSheet('sort')} />
             <TicketEmptyState
               title="You’re all caught up"
-              message="No tickets assigned to you right now. New complaints for you will appear here instantly."
+              message="No tickets assigned to you right now. New complaints for you will appear here."
               actionLabel="Refresh"
               onAction={reload}
             />

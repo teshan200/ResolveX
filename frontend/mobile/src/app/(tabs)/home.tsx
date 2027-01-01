@@ -17,7 +17,7 @@ import { TICKET_ACTION_HANDLERS, openTicket } from '@/utils/ticket-navigation';
 
 const FIGMA_STATUS_BAR_HEIGHT = 44;
 
-const openTickets = () => router.navigate('/tickets');
+const goToTickets = () => router.navigate('/tickets');
 
 export default function HomeScreen() {
   const { status, summary, reload } = useHomeSummary();
@@ -27,7 +27,7 @@ export default function HomeScreen() {
       <StatusBar style="dark" />
       <AppBar title="Home" onBellPress={() => router.navigate('/alerts')} />
       <ScrollView contentContainerStyle={styles.content}>
-        {status === 'ready' && summary ? (
+        {status === 'ready' ? (
           <HomeContent summary={summary} />
         ) : status === 'error' ? (
           <View style={styles.message}>
@@ -47,7 +47,7 @@ export default function HomeScreen() {
 }
 
 function HomeContent({ summary }: { summary: HomeSummary }) {
-  const { stats, urgentTickets } = summary;
+  const { stats, openTickets } = summary;
   const { user } = useSession();
   const { availability } = useAvailability();
   const { profile } = useProfile();
@@ -110,23 +110,23 @@ function HomeContent({ summary }: { summary: HomeSummary }) {
 
       <View style={styles.sectionHeader}>
         <View style={styles.sectionTitle}>
-          <Text style={styles.sectionTitleText}>Most urgent</Text>
+          <Text style={styles.sectionTitleText}>To do</Text>
           <View style={styles.sectionCount}>
-            <Text style={styles.sectionCountText}>{urgentTickets.length}</Text>
+            <Text style={styles.sectionCountText}>{openTickets.length}</Text>
           </View>
         </View>
-        <Pressable accessibilityRole="link" onPress={openTickets}>
+        <Pressable accessibilityRole="link" onPress={goToTickets}>
           <Text style={styles.viewAll}>View all</Text>
         </Pressable>
       </View>
 
-      {urgentTickets.length === 0 ? (
+      {openTickets.length === 0 ? (
         <View style={styles.message}>
-          <Text style={styles.messageText}>No urgent tickets right now.</Text>
+          <Text style={styles.messageText}>No open tickets right now.</Text>
         </View>
       ) : (
         <View style={styles.list}>
-          {urgentTickets.map((ticket) => (
+          {openTickets.map((ticket) => (
             <TicketCard
               key={ticket.id}
               ticket={ticket}

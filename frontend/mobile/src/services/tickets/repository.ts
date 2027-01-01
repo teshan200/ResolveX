@@ -9,8 +9,7 @@ import type {
 } from '@/types/ticket';
 
 /**
- * Data-access contract for tickets. Replace the mock implementation with one that calls the real
- * API; screens only depend on this interface. Filtering and sorting are done on the client for
+ * Data-access contract for tickets. Screens only depend on this interface. Filtering and sorting are done on the client for
  * now; they can move server-side later by extending this contract.
  */
 export type TicketsRepository = {
@@ -56,3 +55,9 @@ export type TicketsRepository = {
    */
   escalateTicket(id: string, request: TicketEscalationRequest): Promise<void>;
 };
+
+/** The part that only reads. */
+export type TicketsReader = Pick<
+  TicketsRepository,
+  'listTickets' | 'getTicket' | 'getTicketDetail'
+>;

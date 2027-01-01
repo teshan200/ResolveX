@@ -10,6 +10,12 @@ export type TicketStatus =
 
 export type SlaState = 'onTrack' | 'warning' | 'breached' | 'met';
 
+export type TicketSla = {
+  state: SlaState;
+  /** Text shown in the timer pill, e.g. "08:42 left" or "SLA met". */
+  label: string;
+};
+
 /** The statuses a staff member can move a ticket between on the "Update progress" screen. */
 export type ProgressStatus = Extract<TicketStatus, 'claimed' | 'inProgress'>;
 
@@ -74,20 +80,18 @@ export type TicketEscalation = {
 /** The ticket fields shown on list cards. */
 export type TicketSummary = {
   id: string;
-  /** Human-readable reference, e.g. "#1038". */
+  /** Human-readable reference, e.g. "RX-7K2MPQ4T". */
   ticketNumber: string;
   title: string;
   priority: TicketPriority;
   status: TicketStatus;
   branchName: string;
-  servicePoint: string;
+  /** e.g. "Table 7". Null when the complaint did not come from a known place. */
+  servicePoint: string | null;
   /** ISO 8601 timestamp. Used for "Newest" / "Oldest" sorting. */
   createdAt: string;
-  sla: {
-    state: SlaState;
-    /** Text shown in the timer pill, e.g. "08:42 left" or "SLA met". */
-    label: string;
-  };
+  /** Null when there is no deadline to show. */
+  sla: TicketSla | null;
 };
 
 export type TicketGuest = {
