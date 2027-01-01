@@ -1,0 +1,7 @@
+# Copy to backend/sla-workflow/Config.toml to run the service locally. Never commit the real Config.toml.
+
+port = 8088
+
+# Shared with the services that call /internal (ticket-service). The same value as INTERNAL_API_KEY in their .env files.
+# While it is empty, every internal call is refused.
+internalApiKey = ""

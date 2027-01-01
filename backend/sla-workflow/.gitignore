@@ -1,0 +1,6 @@
+# Build output
+target/
+generated/
+
+# Local settings. They hold the shared internal key. The one in tests/ has only a made-up key.
+/Config.toml

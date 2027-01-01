@@ -27,6 +27,7 @@ backend/
   ticket-service/           complaint tickets, who has them and their history (port 8084)
   sla-service/              SLA policies per company (port 8085)
   ai-service/               reads feedback and suggests who gets a complaint (port 8086)
+  sla-workflow/             runs the SLA timers of tickets, written in Ballerina (port 8088)
   gateway/                  planned (port 8080)
 ```
 
