@@ -340,6 +340,55 @@ To run the whole flow, start tenant-service, org-service (8082), ai-service (808
 
 Not built yet: escalation by SLA timers, a screen where staff see their assigned complaints, and tracking lookup by tracking ID (the customer app's tracking screens show sample data).
 
+## ticket-service (tickets for staff)
+
+Owns the `ticket` schema (user `ticket_svc`, port 8084). It turns a complaint into a ticket, gives it to an employee and lets that employee work on it from the mobile app. A ticket has one identifier: the tracking code the customer already has (`RX-...`). Not built yet: escalating a ticket when a deadline passes, and feedback-service creating tickets on its own.
+
+### Staff API (ticket-service)
+
+Only active `STAFF` users may call it. The company comes from tenant-service (`GET /api/v1/me`) and the employee from org-service (`GET /api/v1/my-profile`), both asked with the caller's own token. A ticket that was never theirs is a 404.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/my-tickets` | `{ "tickets": [...] }`: every ticket they have now, then the last 50 they had. `status` is `ASSIGNED`, `CLAIMED`, `IN_PROGRESS`, `ESCALATED` (it moved on to someone else) or `RESOLVED`. |
+| `GET /api/v1/my-tickets/{trackingCode}` | One ticket with the full text, its history (newest first) and who it was escalated to. After an escalation the earlier employee no longer sees what is added. |
+| `POST .../{trackingCode}/claim` | Takes the ticket. No body. |
+| `POST .../{trackingCode}/progress` | `{ "status": "CLAIMED" or "IN_PROGRESS", "note" }`. A new status, a note (up to 250 characters) or both. |
+| `POST .../{trackingCode}/resolve` | `{ "note" }`, required, up to 500 characters. |
+
+The three `POST` calls answer the ticket as it stands afterwards. 409 means the change is no longer possible: the ticket is not claimed yet, already resolved or escalated. Claiming or resolving twice counts once.
+
+### Internal API (ticket-service)
+
+`POST /internal/v1/tenants/{tenantId}/tickets` creates the ticket of a classified complaint. It needs the header `X-Internal-Key`, equal to `INTERNAL_API_KEY` in `backend/ticket-service/.env`; while that is not set, every `/internal` call is refused.
+
+```json
+{
+  "trackingCode": "RX-7K4M9Q2X", "branchId": "...", "branchName": "Kalutara", "servicePoint": "Table 7",
+  "description": "Your feedback: The soup was cold", "priority": "HIGH", "designation": "Head Waiter", "level": 2,
+  "accusedDesignation": "Waiter / Waitress", "againstBranchManager": false, "needsReview": false,
+  "confidence": 0.8, "submittedAt": "2027-01-01T09:59:00Z"
+}
+```
+
+`servicePoint`, `accusedDesignation` and `confidence` may be left out. The answer is 201 for a new ticket and 200 when the complaint already has one, so it is safe to send again. Never send the customer's contact details.
+
+### Who gets a ticket
+
+1. The available employees of the chosen designation in that branch. Someone on an approved break is not available.
+2. Of those, the one with the fewest open tickets. When several have equally few, one is picked at random, but not the person who got the previous ticket.
+3. When the whole designation is away, the nearest level above with someone available. It never goes down a level.
+4. When nobody is available, or org-service does not answer, the ticket waits and is tried again about every minute.
+
+A complaint about the Branch Manager has the designation `Tenant Admin` and is never given to an employee.
+
+```bash
+cd backend/ticket-service
+mvn spring-boot:run
+```
+
+It needs tenant-service (8081) and org-service (8082), and the same `INTERNAL_API_KEY` as org-service. The schema user comes from `db/init/05-ticket.sql` (apply it by hand on an existing data volume, as for org-service); the tables are created by Flyway. Settings and `.env` work as for tenant-service (`ticket-service/.env.example`).
+
 ## sla-service (SLA policies)
 
 Owns the `sla` schema (user `sla_svc`, port 8085) and serves the Tenant admin tab SLA policies. Who may call and how it knows the tenant work exactly as in org-service (token check, then tenant-service `GET /api/v1/me`); only a Tenant Admin is allowed. It holds the policies only: timers, breach detection and escalation are not built yet.
