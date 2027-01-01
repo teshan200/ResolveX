@@ -25,4 +25,6 @@ export const apiConfig = {
   tenantServiceUrl: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8081',
   /** org-service (employees and breaks). Same host as above, on its own port. */
   orgServiceUrl: process.env.EXPO_PUBLIC_ORG_API_URL ?? 'http://localhost:8082',
+  /** ticket-service (the staff member's own tickets). Same host as above, on its own port. */
+  ticketServiceUrl: process.env.EXPO_PUBLIC_TICKET_API_URL ?? 'http://localhost:8084',
 };
