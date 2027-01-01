@@ -28,12 +28,11 @@ type TicketAction = {
 const CHEVRON_GREEN = require('@/assets/images/home/chevron-right-green.svg');
 const CHEVRON_WHITE = require('@/assets/images/home/chevron-right-white.svg');
 
-// The primary buttons use the green chevron exactly as the Figma instances do (it sits on the
-// green button, so it is not visible there).
+// Figma shows the green chevron on the green buttons too, where it cannot be seen. They get the white one.
 const ACTIONS: Partial<Record<TicketStatus, TicketAction>> = {
-  assigned: { id: 'claim', label: 'Claim', variant: 'primary', chevron: CHEVRON_GREEN },
+  assigned: { id: 'claim', label: 'Claim', variant: 'primary', chevron: CHEVRON_WHITE },
   claimed: { id: 'update', label: 'Update', variant: 'subtle', chevron: CHEVRON_GREEN },
-  inProgress: { id: 'resolve', label: 'Resolve', variant: 'primary', chevron: CHEVRON_GREEN },
+  inProgress: { id: 'resolve', label: 'Resolve', variant: 'primary', chevron: CHEVRON_WHITE },
 };
 
 const VIEW_ONLY: TicketAction = {
