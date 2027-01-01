@@ -11,7 +11,8 @@ Java microservices behind a Spring Cloud Gateway, with one PostgreSQL database s
 | Database | PostgreSQL 16, Flyway migrations |
 | Identity | Asgardeo (sign-in, Google login, tokens) |
 | Gateway | Spring Cloud Gateway (matching Spring Cloud release for Spring Boot 4) |
-| Later | Ballerina SLA workflows, WebSockets, Spring AI with TypeSafe, SMTP, PayHere sandbox |
+| SLA timers | Ballerina 2201.14.2 with its workflow library, Temporal |
+| Later | WebSockets, Spring AI with TypeSafe, SMTP, PayHere sandbox |
 
 Use the same Java and Spring Boot version in every service.
 
@@ -343,7 +344,7 @@ Not built yet: escalation by SLA timers, a screen where staff see their assigned
 
 ## ticket-service (tickets for staff)
 
-Owns the `ticket` schema (user `ticket_svc`, port 8084). It turns a complaint into a ticket, gives it to an employee and lets that employee work on it from the mobile app. A ticket has one identifier: the tracking code the customer already has (`RX-...`). Not built yet: the timers that report a passed deadline, and feedback-service creating tickets on its own.
+Owns the `ticket` schema (user `ticket_svc`, port 8084). It turns a complaint into a ticket, gives it to an employee and lets that employee work on it from the mobile app. A ticket has one identifier: the tracking code the customer already has (`RX-...`). Not built yet: feedback-service creating tickets on its own.
 
 ### Staff API (ticket-service)
 
@@ -399,7 +400,7 @@ A complaint about the Branch Manager has the designation `Tenant Admin` and is n
 
 When an employee gets a ticket, its two deadlines are set from the company's policy for that priority (sla-service). Both count from that moment, and the next person gets new ones after an escalation. A later change of the policy does not move them. If sla-service is down the ticket is still given, and its deadlines are set as soon as it answers.
 
-The SLA workflow runs the timers. It is told with `POST <SLA_WORKFLOW_URL>/internal/v1/tenants/{tenantId}/tickets/{trackingCode}/sla-events` and the same key:
+The [SLA workflow](#sla-workflow-sla-timers) runs the timers. It is told with `POST <SLA_WORKFLOW_URL>/internal/v1/tenants/{tenantId}/tickets/{trackingCode}/sla-events` and the same key:
 
 ```json
 { "kind": "ASSIGNED", "assignmentId": "...", "claimDueAt": "2027-01-01T10:15:00Z", "resolveDueAt": "2027-01-01T10:45:00Z" }
@@ -416,7 +417,7 @@ It needs tenant-service (8081), org-service (8082), sla-service (8085) and ai-se
 
 ## sla-service (SLA policies)
 
-Owns the `sla` schema (user `sla_svc`, port 8085) and serves the Tenant admin tab SLA policies. Who may call and how it knows the tenant work exactly as in org-service (token check, then tenant-service `GET /api/v1/me`); only a Tenant Admin is allowed. It holds the policies only: timers, breach detection and escalation are not built yet.
+Owns the `sla` schema (user `sla_svc`, port 8085) and serves the Tenant admin tab SLA policies. Who may call and how it knows the tenant work exactly as in org-service (token check, then tenant-service `GET /api/v1/me`); only a Tenant Admin is allowed. It holds the policies only: the timers run in sla-workflow, and ticket-service escalates.
 
 | Endpoint | Purpose |
 |---|---|
@@ -439,6 +440,44 @@ mvn spring-boot:run
 ```
 
 The schema user comes from `db/init/04-sla.sql` (apply it by hand on an existing data volume, as for org-service); the table is created by Flyway. Settings and `.env` work as for tenant-service (`sla-service/.env.example`).
+
+## sla-workflow (SLA timers)
+
+Waits for the claim and resolve deadlines of every ticket (port 8088) and asks ticket-service to escalate when one passes. It is written in Ballerina and has no database: Temporal keeps the timers, so they go on after a restart. There is one workflow per ticket, and its id is the tracking code.
+
+| Event from ticket-service | What happens |
+|---|---|
+| `ASSIGNED` | Both timers start. |
+| `CLAIMED` | The claim timer stops. |
+| `ENDED` | Both timers stop. After an escalation the next employee gets new ones. |
+
+When a deadline passes, it calls `deadline-passed` of ticket-service (see the outcomes there). After `NOBODY_AVAILABLE`, or when ticket-service cannot answer, it tries again after 1, 2, 4 and 8 minutes and then every 15. After `AT_THE_TOP` it stops.
+
+The events arrive at `POST /internal/v1/tenants/{tenantId}/tickets/{trackingCode}/sla-events`, described under ticket-service. The answer is 202 once Temporal has the event, 400 for an event that is not valid, 401 without the right `X-Internal-Key` and 503 when Temporal cannot be reached. ticket-service sends an event again until it gets the 202.
+
+### Run it locally
+
+1. Install [Ballerina](https://ballerina.io/downloads/) 2201.14.2 and the [Temporal CLI](https://docs.temporal.io/cli). Ballerina brings its own Java.
+2. Copy `backend/sla-workflow/Config.toml.example` to `Config.toml` next to it and set `internalApiKey` to the `INTERNAL_API_KEY` of ticket-service. `Config.toml` is git-ignored.
+3. Start Temporal first. Without it the service stops at once. `--db-filename` keeps the timers in a file; leave it out and they are lost when Temporal stops.
+
+```bash
+cd backend/sla-workflow
+temporal server start-dev --db-filename temporal.db
+```
+
+4. Start the service in a second terminal:
+
+```bash
+cd backend/sla-workflow
+bal run
+```
+
+Check `http://localhost:8088/actuator/health`. The tickets that are being timed are listed at `http://localhost:8233`.
+
+`bal test` runs the tests. They need neither Temporal nor ticket-service.
+
+Keep the workflow library at 1.1.0 or later (`Ballerina.toml`): with an older one a workflow gets the first event again instead of the next one, and hangs. Commit `Dependencies.toml` when it changes.
 
 ## ai-service (AI triage)
 

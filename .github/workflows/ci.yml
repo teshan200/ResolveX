@@ -210,6 +210,19 @@ jobs:
       - run: mvn -B verify
 
   # No database. The tests use a stand-in for Jev, so no API key is needed.
+  sla-workflow:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/sla-workflow
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ballerina-platform/setup-ballerina@v1.1.5
+        with:
+          version: 2201.14.2
+      # Uses the library versions in Dependencies.toml. The tests need no Temporal server.
+      - run: bal test --sticky
+
   ai-service:
     runs-on: ubuntu-latest
     defaults:

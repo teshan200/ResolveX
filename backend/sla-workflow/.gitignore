@@ -2,5 +2,8 @@
 target/
 generated/
 
+# The timers of a local Temporal server
+temporal.db*
+
 # Local settings. They hold the shared internal key. The one in tests/ has only a made-up key.
 /Config.toml
