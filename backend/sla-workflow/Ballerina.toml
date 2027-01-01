@@ -3,3 +3,9 @@ org = "resolvex"
 name = "sla_workflow"
 version = "0.1.0"
 distribution = "2201.14.2"
+
+# From 1.1.0 on, a workflow that waits twice for the same kind of event gets the next one, not the first one again.
+[[dependency]]
+org = "ballerina"
+name = "workflow"
+version = "1.1.0"

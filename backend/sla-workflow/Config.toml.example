@@ -5,3 +5,9 @@ port = 8088
 # Shared with the services that call /internal (ticket-service). The same value as INTERNAL_API_KEY in their .env files.
 # While it is empty, every internal call is refused.
 internalApiKey = ""
+
+# Temporal keeps the timers. Start it first: temporal server start-dev --db-filename temporal.db
+[ballerina.workflow]
+mode = "LOCAL"
+url = "localhost:7233"
+taskQueue = "RESOLVEX_SLA"

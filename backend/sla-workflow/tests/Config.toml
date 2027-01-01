@@ -1,2 +1,7 @@
 port = 18088
 internalApiKey = "made-up-key-for-tests"
+
+# The tests need no Temporal server.
+[ballerina.workflow]
+mode = "IN_MEMORY"
+taskQueue = "RESOLVEX_SLA_TEST"
