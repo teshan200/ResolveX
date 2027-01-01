@@ -34,6 +34,9 @@ resolvex:
     # sla-service never reads the tenant database. It asks tenant-service who the caller is.
     base-url: ${TENANT_SERVICE_URL:http://localhost:8081}
     cache-ttl: 60s
+  internal:
+    # Shared with the services that call /internal. While it is empty, every such call is refused.
+    api-key: ${INTERNAL_API_KEY:}
   cors:
     allowed-origins: http://localhost:5173,http://localhost:5174
 

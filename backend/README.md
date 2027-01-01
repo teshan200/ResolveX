@@ -347,6 +347,7 @@ Owns the `sla` schema (user `sla_svc`, port 8085) and serves the Tenant admin ta
 |---|---|
 | `GET /api/v1/sla-policies` | The company's targets, `{ "policies": [{ "priority", "acknowledgeMinutes", "resolveMinutes", "warnAtPercent" }] }`, most urgent first. |
 | `PUT /api/v1/sla-policies` | Saves all four priorities, in the same shape. Times are whole minutes from 1 to 43200 (30 days), resolve longer than acknowledge, warn-at 50 to 95. 400 with `errors` keyed like `High.resolveMinutes`, and nothing is saved. A changed row records who changed it and when. |
+| `GET /internal/v1/tenants/{tenantId}/sla-policies` | The same targets for our own services, read-only. No user token: it needs the header `X-Internal-Key`, equal to `INTERNAL_API_KEY` in `backend/sla-service/.env`. While that is not set, every `/internal` call is refused. |
 
 **Defaults.** The first read saves these for the company; they stay until the Tenant Admin changes them.
 
