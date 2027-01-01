@@ -3,19 +3,14 @@ package com.resolvex.ticket.ticket;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
-import java.util.random.RandomGenerator;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.resolvex.ticket.org.BranchHierarchy;
-import com.resolvex.ticket.org.OrgServiceClient;
 import com.resolvex.ticket.org.Person;
 
 /**
@@ -39,45 +34,24 @@ public class TicketAssignmentService {
 
 	private final TicketEventRepository events;
 
-	private final OrgServiceClient org;
+	private final CandidateFinder finder;
 
-	private final JdbcTemplate jdbc;
+	private final EmployeeChooser chooser;
 
 	private final TransactionTemplate transaction;
 
 	private final Clock clock;
 
-	public TicketAssignmentService(TicketRepository tickets, TicketAssignmentRepository assignments,
-			TicketEventRepository events, OrgServiceClient org, JdbcTemplate jdbc,
+	TicketAssignmentService(TicketRepository tickets, TicketAssignmentRepository assignments,
+			TicketEventRepository events, CandidateFinder finder, EmployeeChooser chooser,
 			PlatformTransactionManager transactionManager, Clock clock) {
 		this.tickets = tickets;
 		this.assignments = assignments;
 		this.events = events;
-		this.org = org;
-		this.jdbc = jdbc;
+		this.finder = finder;
+		this.chooser = chooser;
 		this.transaction = new TransactionTemplate(transactionManager);
 		this.clock = clock;
-	}
-
-	/** The people who can take a ticket, and the level they are at. */
-	private record Candidates(List<Role> roles, int level) {
-
-		/** People of one designation. */
-		private record Role(String designation, List<Person> people) {
-		}
-
-		List<Person> everyone() {
-			return this.roles.stream().flatMap((role) -> role.people().stream()).toList();
-		}
-
-		String designationOf(Person person) {
-			return this.roles.stream()
-				.filter((role) -> role.people().contains(person))
-				.map(Role::designation)
-				.findFirst()
-				.orElseThrow();
-		}
-
 	}
 
 	/** Never fails the caller: the ticket is already saved, and a later try can still find someone. */
@@ -87,17 +61,15 @@ public class TicketAssignmentService {
 			if (waiting == null) {
 				return;
 			}
-			UUID branchId = this.tickets.findByTrackingCodeAndTenantId(trackingCode, tenantId)
-				.orElseThrow()
-				.getBranchId();
-			// org-service is asked outside a transaction, so no database connection is held while waiting.
-			Candidates candidates = find(tenantId, branchId, waiting);
+			Ticket ticket = this.tickets.findByTrackingCodeAndTenantId(trackingCode, tenantId).orElseThrow();
+			// Other services are asked outside a transaction, so no database connection is held while waiting.
+			Candidates candidates = find(ticket, waiting);
 			if (candidates == null) {
 				tryLater(trackingCode, tenantId);
 				return;
 			}
 			this.transaction
-				.executeWithoutResult((status) -> give(trackingCode, tenantId, branchId, candidates));
+				.executeWithoutResult((status) -> give(trackingCode, tenantId, ticket.getBranchId(), candidates));
 		}
 		catch (RuntimeException ex) {
 			log.warn("Could not assign ticket {}: {}", trackingCode, ex.getMessage());
@@ -118,43 +90,19 @@ public class TicketAssignmentService {
 			.orElse(null);
 	}
 
-	private Candidates find(UUID tenantId, UUID branchId, TicketAssignment waiting) {
-		List<Person> sameRole = this.org.available(tenantId, branchId, waiting.getDesignation());
-		if (!sameRole.isEmpty()) {
-			return new Candidates(List.of(new Candidates.Role(waiting.getDesignation(), sameRole)),
-					waiting.getLevel());
-		}
-		List<BranchHierarchy.Level> above = this.org.hierarchy(tenantId, branchId)
-			.levels()
-			.stream()
-			.filter((level) -> level.level() > waiting.getLevel())
-			.sorted((a, b) -> Integer.compare(a.level(), b.level()))
-			.toList();
-		for (BranchHierarchy.Level level : above) {
-			List<Candidates.Role> roles = level.designations()
-				.stream()
-				.map((name) -> new Candidates.Role(name, this.org.available(tenantId, branchId, name)))
-				.filter((role) -> !role.people().isEmpty())
-				.toList();
-			if (!roles.isEmpty()) {
-				return new Candidates(roles, level.level());
-			}
-		}
-		return null;
+	private Candidates find(Ticket ticket, TicketAssignment waiting) {
+		Candidates sameRole = this.finder.inRole(ticket, waiting.getDesignation(), waiting.getLevel());
+		return (sameRole != null) ? sameRole
+				: this.finder.above(ticket, waiting.getDesignation(), waiting.getLevel()).candidates();
 	}
 
 	private void give(String trackingCode, UUID tenantId, UUID branchId, Candidates candidates) {
-		// One ticket of a branch at a time, or two arriving together would both go to the same least busy person.
-		this.jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", (row) -> {
-		}, branchId.toString());
+		this.chooser.waitForTurn(branchId);
 		TicketAssignment waiting = waiting(trackingCode, tenantId);
 		if (waiting == null) {
 			return;
 		}
-		List<Person> people = candidates.everyone();
-		Person chosen = EmployeePicker.pick(people,
-				this.assignments.workloads(tenantId, people.stream().map(Person::id).toList()),
-				RandomGenerator.getDefault());
+		Person chosen = this.chooser.choose(tenantId, candidates);
 		String designation = candidates.designationOf(chosen);
 		Instant now = this.clock.instant();
 		waiting.giveTo(chosen.id(), chosen.name(), designation, candidates.level(), now);

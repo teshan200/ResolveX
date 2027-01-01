@@ -23,6 +23,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import com.resolvex.ticket.ai.AiServiceClient;
 import com.resolvex.ticket.org.BranchHierarchy;
 import com.resolvex.ticket.org.OrgServiceClient;
 import com.resolvex.ticket.org.Person;
@@ -60,6 +61,9 @@ class TicketAssignmentTests {
 
 	@MockitoBean
 	private OrgServiceClient org;
+
+	@MockitoBean
+	private AiServiceClient ai;
 
 	@BeforeEach
 	void aBranchWhereNobodyIsAvailable() {
@@ -139,6 +143,18 @@ class TicketAssignmentTests {
 		assertThat(given.getEmployeeId()).isEqualTo(this.kamal.id());
 		assertThat(given.getDesignation()).isEqualTo("Head Chef");
 		assertThat(given.getLevel()).isEqualTo(2);
+	}
+
+	@Test
+	void whenThatLevelHasSeveralRolesTheMostRelevantOneIsChosen() {
+		available("Head Waiter", this.nimal);
+		available("Head Chef", this.kamal);
+		when(this.ai.chooseNext("Cold soup", "Waiter", 1, 2, List.of("Head Waiter", "Head Chef")))
+			.thenReturn("Head Chef");
+
+		for (int i = 0; i < 3; i++) {
+			assertThat(now(complaintFor("Waiter", 1)).getEmployeeId()).isEqualTo(this.kamal.id());
+		}
 	}
 
 	@Test

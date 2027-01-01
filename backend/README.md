@@ -342,7 +342,7 @@ Not built yet: escalation by SLA timers, a screen where staff see their assigned
 
 ## ticket-service (tickets for staff)
 
-Owns the `ticket` schema (user `ticket_svc`, port 8084). It turns a complaint into a ticket, gives it to an employee and lets that employee work on it from the mobile app. A ticket has one identifier: the tracking code the customer already has (`RX-...`). Not built yet: escalating a ticket when a deadline passes, and feedback-service creating tickets on its own.
+Owns the `ticket` schema (user `ticket_svc`, port 8084). It turns a complaint into a ticket, gives it to an employee and lets that employee work on it from the mobile app. A ticket has one identifier: the tracking code the customer already has (`RX-...`). Not built yet: the timers that report a passed deadline, and feedback-service creating tickets on its own.
 
 ### Staff API (ticket-service)
 
@@ -373,11 +373,20 @@ The three `POST` calls answer the ticket as it stands afterwards. 409 means the 
 
 `servicePoint`, `accusedDesignation` and `confidence` may be left out. The answer is 201 for a new ticket and 200 when the complaint already has one, so it is safe to send again. Never send the customer's contact details.
 
+`POST /internal/v1/tenants/{tenantId}/tickets/{trackingCode}/deadline-passed` with `{ "assignmentId", "missed": "CLAIM" or "RESOLVE" }` escalates a ticket whose deadline passed. It answers `{ "outcome", "assignmentId" }`, where `assignmentId` is who has the ticket now:
+
+| Outcome | Meaning |
+|---|---|
+| `ESCALATED` | Someone at a higher level has it, and it has to be claimed again. |
+| `NOT_NEEDED` | It was claimed, resolved or escalated in the meantime. Nothing changed, so the call is safe to send again. |
+| `NOBODY_AVAILABLE` | There are levels above, but nobody there is available. It stays with the same person; try again later. |
+| `AT_THE_TOP` | There is no level above. It stays with the same person, overdue. |
+
 ### Who gets a ticket
 
 1. The available employees of the chosen designation in that branch. Someone on an approved break is not available.
 2. Of those, the one with the fewest open tickets. When several have equally few, one is picked at random, but not the person who got the previous ticket.
-3. When the whole designation is away, the nearest level above with someone available. It never goes down a level.
+3. When the whole designation is away, or a deadline passed, the nearest level above with someone available. When that level has several designations, ai-service chooses the most relevant one; if it cannot, anyone available on that level may get it. It never goes down a level.
 4. When nobody is available, or org-service does not answer, the ticket waits and is tried again about every minute.
 
 A complaint about the Branch Manager has the designation `Tenant Admin` and is never given to an employee.
@@ -387,7 +396,7 @@ cd backend/ticket-service
 mvn spring-boot:run
 ```
 
-It needs tenant-service (8081) and org-service (8082), and the same `INTERNAL_API_KEY` as org-service. The schema user comes from `db/init/05-ticket.sql` (apply it by hand on an existing data volume, as for org-service); the tables are created by Flyway. Settings and `.env` work as for tenant-service (`ticket-service/.env.example`).
+It needs tenant-service (8081), org-service (8082) and ai-service (8086), and the same `INTERNAL_API_KEY` as the last two. The schema user comes from `db/init/05-ticket.sql` (apply it by hand on an existing data volume, as for org-service); the tables are created by Flyway. Settings and `.env` work as for tenant-service (`ticket-service/.env.example`).
 
 ## sla-service (SLA policies)
 
